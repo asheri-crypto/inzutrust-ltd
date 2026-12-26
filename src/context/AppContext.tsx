@@ -17,7 +17,14 @@ import {
   type Language,
   type TranslationKey,
 } from "@/lib/i18n";
-import { getSupabase } from "@/lib/supabase";
+import {
+  getSupabase,
+  isSupabaseConfigured,
+  isSupabaseDegraded,
+  isSupabasePermissionError,
+  markSupabaseDegraded,
+  resetSupabaseDegraded,
+} from "@/lib/supabase";
 
 type Theme = "light" | "dark";
 type TextSize = "normal" | "large";
@@ -40,6 +47,8 @@ interface AppContextValue {
   setActiveUserId: (id: string) => void;
   role: Role;
   dataSource: DataSource;
+  supabaseDegraded: boolean;
+  retrySupabase: () => void;
   isLoadingUsers: boolean;
   kycVerified: boolean;
   setKycVerified: (verified: boolean) => void;
@@ -89,6 +98,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [users, setUsers] = useState<DemoUser[]>(DEMO_USERS);
   const [activeUserId, setActiveUserIdState] = useState<string>(DEFAULT_DEMO_USER_ID);
   const [dataSource, setDataSource] = useState<DataSource>("local");
+  const [remoteEpoch, setRemoteEpoch] = useState(0);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const [kycVerified, setKycVerifiedState] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -147,6 +157,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ]);
       if (cancelled) return;
 
+      const usersError = usersResult.status === "fulfilled" ? usersResult.value.error : usersResult.reason;
+      const scoresError = scoresResult.status === "fulfilled" ? scoresResult.value.error : scoresResult.reason;
+      if (isSupabasePermissionError(usersError) || isSupabasePermissionError(scoresError)) {
+        markSupabaseDegraded();
+        setDataSource("local");
+        setIsLoadingUsers(false);
+        return;
+      }
+
       const userRows =
         usersResult.status === "fulfilled" && !usersResult.value.error
           ? (usersResult.value.data as Record<string, unknown>[] | null) ?? []
@@ -177,6 +196,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+  }, [remoteEpoch]);
+
+  const retrySupabase = useCallback(() => {
+    resetSupabaseDegraded();
+    setRemoteEpoch((n) => n + 1);
   }, []);
 
   const setLanguage = useCallback((next: Language) => {
@@ -251,6 +275,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setActiveUserId,
       role: activeUser.role,
       dataSource,
+      supabaseDegraded: isSupabaseConfigured && (dataSource === "local" || isSupabaseDegraded()),
+      retrySupabase,
       isLoadingUsers,
       kycVerified,
       setKycVerified,
@@ -273,6 +299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       tenantUser,
       setActiveUserId,
       dataSource,
+      retrySupabase,
       isLoadingUsers,
       kycVerified,
       setKycVerified,

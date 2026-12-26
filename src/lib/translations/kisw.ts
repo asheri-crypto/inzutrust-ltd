@@ -29,6 +29,7 @@ const kisw: Dictionary = {
   "common.open": "Fungua",
   "common.synced": "Imehifadhiwa kwenye Supabase",
   "common.localOnly": "Imehifadhiwa kwenye kifaa hiki",
+  "common.retry": "Jaribu Supabase tena",
 
   "lang.label": "Lugha",
   "prefs.theme": "Muonekano",
@@ -93,7 +94,7 @@ const kisw: Dictionary = {
   "kyc.title": "Thibitisha utambulisho wako",
   "kyc.subtitle": "Hatua nne fupi za kuanzisha rekodi yako ya kukodi iliyothibitishwa, kulingana na RDB na Sheria N° 058/2021.",
   "kyc.step1": "Utambulisho",
-  "kyc.step2": "RDB & TIN",
+  "kyc.step2": "Usajili wa RDB & TIN",
   "kyc.step3": "Idhini",
   "kyc.step4": "Kagua",
   "kyc.step1Title": "Utambulisho wa kibinafsi",
@@ -256,7 +257,7 @@ const kisw: Dictionary = {
   "pay.airtelDesc": "Pesa za simu · uthibitisho wa papo hapo",
   "pay.bank": "Uhamisho wa benki",
   "pay.bankDesc": "Akaunti au tawi la benki nchini Rwanda",
-  "pay.ussdPush": "USSD Push",
+  "pay.ussdPush": "Arifa ya USSD",
   "pay.ussdPushDesc": "*801*909# · bila intaneti",
   "pay.phone": "Namba ya simu ya malipo",
   "pay.accountRef": "Rejea ya benki",
@@ -266,6 +267,7 @@ const kisw: Dictionary = {
   "pay.ussdSimulator": "Fungua Kifaa cha USSD Gatouche",
   "pay.ussdHint": "Unatumia simu ya vitufe? Piga *801*909# kulipa bila intaneti.",
   "pay.invalidPhone": "Weka namba ya simu ya Rwanda halali.",
+  "pay.invalidAmount": "Weka kiasi cha angalau RWF 2,000 kwa ada ya uthibitishaji.",
   "pay.savedLocal": "Malipo yamehifadhiwa kwenye kifaa hiki.",
 
   "receipts.eyebrow": "Hatua ya 6 • Rekodi ya Risiti Zilizothibitishwa",

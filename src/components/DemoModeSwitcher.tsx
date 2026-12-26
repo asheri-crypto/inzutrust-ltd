@@ -8,6 +8,7 @@ import {
   Database,
   HardDrive,
   Moon,
+  RefreshCw,
   Sun,
   Type,
   X,
@@ -24,6 +25,8 @@ export function DemoModeSwitcher() {
     activeUser,
     setActiveUserId,
     dataSource,
+    supabaseDegraded,
+    retrySupabase,
     theme,
     toggleTheme,
     textSize,
@@ -127,7 +130,18 @@ export function DemoModeSwitcher() {
                 )}
                 {dataSource === "supabase" ? t("common.online") : t("common.offline")}
               </span>
-              <span className="font-mono">{users.length} {t("demo.profiles")}</span>
+              {supabaseDegraded ? (
+                <button
+                  type="button"
+                  onClick={retrySupabase}
+                  className="inline-flex items-center gap-1 rounded-md border border-champagne/50 bg-gold-soft/50 px-2 py-1 text-[0.65rem] font-semibold text-ink hover:border-champagne"
+                >
+                  <RefreshCw className="h-3 w-3 text-champagne" />
+                  {t("common.retry")}
+                </button>
+              ) : (
+                <span className="font-mono">{users.length} {t("demo.profiles")}</span>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">

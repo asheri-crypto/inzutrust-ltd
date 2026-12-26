@@ -1,4 +1,4 @@
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase, isSupabasePermissionError, markSupabaseDegraded } from "@/lib/supabase";
 import { DEFAULT_DEMO_USER_ID, DEMO_USERS } from "@/lib/demo-data";
 
 const KEYS = {
@@ -89,12 +89,23 @@ function randomDigits(length: number) {
 export function makeInviteToken(name: string, existingCount: number) {
   const surname = name.trim().split(/\s+/).pop() ?? "TEN";
   const letters = surname.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "TEN";
-  const number = String(900 + existingCount * 7 + Math.floor(Math.random() * 6));
-  return `INV-${number}-${letters}`;
+  const existing = new Set(getInvites().map((i) => i.token.toUpperCase()));
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const number = String(900 + existingCount * 7 + attempt * 13 + Math.floor(Math.random() * 6));
+    const token = `INV-${number}-${letters}`;
+    if (!existing.has(token)) return token;
+  }
+  return `INV-${900 + existingCount * 7 + randomDigits(4)}-${letters}`;
 }
 
 export function makeReceiptCode() {
-  return `INZ-${new Date().getFullYear()}-${randomDigits(6)}`;
+  const year = new Date().getFullYear();
+  const existing = new Set(getPayments().map((p) => p.code.toUpperCase()));
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const code = `INZ-${year}-${randomDigits(6)}`;
+    if (!existing.has(code)) return code;
+  }
+  return `INZ-${year}-${randomDigits(8)}`;
 }
 
 export function makeTicketId() {
@@ -201,7 +212,15 @@ export function saveInvite(invite: InviteRecord): InviteRecord {
         monthly_rent_rwf: normalized.monthly_rent_rwf,
         status: normalized.status,
       }),
-    ).catch(() => undefined);
+    )
+      .then((result) => {
+        if (isSupabasePermissionError((result as { error?: unknown })?.error)) {
+          markSupabaseDegraded();
+        }
+      })
+      .catch((error) => {
+        if (isSupabasePermissionError(error)) markSupabaseDegraded();
+      });
   }
   return normalized;
 }
@@ -279,7 +298,9 @@ export async function createPayment(input: CreatePaymentInput): Promise<{
         status: "verified",
         created_at: payment.created_at,
       });
-      if (!insert.error) {
+      if (isSupabasePermissionError(insert.error)) {
+        markSupabaseDegraded();
+      } else if (!insert.error) {
         synced = true;
         payment.synced = true;
         writeList(KEYS.payments, [payment, ...stored]);
@@ -293,7 +314,8 @@ export async function createPayment(input: CreatePaymentInput): Promise<{
             .eq("user_id", payment.user_id),
         ).catch(() => undefined);
       }
-    } catch {
+    } catch (error) {
+      if (isSupabasePermissionError(error)) markSupabaseDegraded();
       // Local ledger remains available when RLS blocks anon writes.
     }
   }
@@ -332,12 +354,15 @@ export async function createTicket(input: Omit<SupportTicket, "id" | "created_at
         status: "open",
         created_at: ticket.created_at,
       });
-      if (!insert.error) {
+      if (isSupabasePermissionError(insert.error)) {
+        markSupabaseDegraded();
+      } else if (!insert.error) {
         synced = true;
         ticket.synced = true;
         writeList(KEYS.tickets, [ticket, ...getTickets().filter((t) => t.id !== ticket.id)]);
       }
-    } catch {
+    } catch (error) {
+      if (isSupabasePermissionError(error)) markSupabaseDegraded();
       // Keep the local audit record when Supabase denies anon writes.
     }
   }

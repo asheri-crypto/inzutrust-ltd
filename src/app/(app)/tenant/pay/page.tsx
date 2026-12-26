@@ -67,7 +67,7 @@ export default function TenantPayPage() {
     const channel = override?.method ?? method;
 
     if (type === "partial" && amount < VERIFICATION_FEE_RWF) {
-      setError(t("pay.invalidPhone"));
+      setError(t("pay.invalidAmount"));
       return;
     }
     if ((channel === "momo" || channel === "airtel") && phone.replace(/\D/g, "").length < 9) {

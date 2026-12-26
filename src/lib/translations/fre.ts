@@ -29,6 +29,7 @@ const fre: Dictionary = {
   "common.open": "Ouvrir",
   "common.synced": "Enregistré dans Supabase",
   "common.localOnly": "Enregistré sur cet appareil",
+  "common.retry": "Réessayer Supabase",
 
   "lang.label": "Langue",
   "prefs.theme": "Thème",
@@ -93,7 +94,7 @@ const fre: Dictionary = {
   "kyc.title": "Vérifiez votre identité",
   "kyc.subtitle": "Quatre étapes rapides pour établir votre dossier locatif vérifié, conformément à la RDB et à la Loi N° 058/2021.",
   "kyc.step1": "Identité",
-  "kyc.step2": "RDB & TIN",
+  "kyc.step2": "Registre RDB & TIN",
   "kyc.step3": "Consentement",
   "kyc.step4": "Révision",
   "kyc.step1Title": "Identité personnelle",
@@ -266,6 +267,7 @@ const fre: Dictionary = {
   "pay.ussdSimulator": "Ouvrir le simulateur USSD Gatouche",
   "pay.ussdHint": "Téléphone à touches ? Composez *801*909# pour payer sans internet.",
   "pay.invalidPhone": "Saisissez un numéro rwandais valide.",
+  "pay.invalidAmount": "Saisissez un montant d'au moins 2 000 RWF pour couvrir les frais de vérification.",
   "pay.savedLocal": "Paiement enregistré localement.",
 
   "receipts.eyebrow": "Écran 6 • Registre des Reçus Vérifiés",

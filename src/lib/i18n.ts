@@ -48,6 +48,7 @@ const eng = {
   "common.open": "Open",
   "common.synced": "Saved to Supabase",
   "common.localOnly": "Saved on this device",
+  "common.retry": "Retry Supabase",
 
   "lang.label": "Language",
   "prefs.theme": "Theme",
@@ -285,10 +286,11 @@ const eng = {
   "pay.ussdSimulator": "Open USSD Gatouche Simulator",
   "pay.ussdHint": "Using a button phone? Dial *801*909# to pay without internet.",
   "pay.invalidPhone": "Enter a valid Rwandan phone number.",
+  "pay.invalidAmount": "Enter an amount of at least 2,000 RWF to cover the verification fee.",
   "pay.savedLocal": "Payment recorded locally.",
 
   "receipts.eyebrow": "Screen 6 • Verified Receipt Ledger",
-  "receipts.title": "Inyemezabwishyu yemejwe",
+  "receipts.title": "Verified rent receipts",
   "receipts.subtitle": "Download your signed receipt or let anyone scan the QR code to confirm authenticity.",
   "receipts.list": "Receipt ledger",
   "receipts.selected": "Verified rent receipt",
