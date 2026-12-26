@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-obsidian: #0f172a;
+  --color-emerald-trust: #0d9488;
+  --color-champagne: #d97706;
+  --color-alabaster: #f8fafc;
+  --color-onyx: #090d16;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-accent-soft: var(--accent-soft);
+  --color-gold-soft: var(--gold-soft);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+:root {
+  --canvas: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --line: #e2e8f0;
+  --accent-soft: #ccfbf1;
+  --gold-soft: #fef3c7;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -18px rgba(15, 23, 42, 0.14);
+  --logo-roof: #0f172a;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #090d16;
+  --surface: #111827;
+  --surface-muted: #1a2335;
+  --ink: #f8fafc;
+  --ink-muted: #94a3b8;
+  --line: #263248;
+  --accent-soft: #134e4a;
+  --gold-soft: #3b270a;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 36px -20px rgba(0, 0, 0, 0.7);
+  --logo-roof: #f8fafc;
+  color-scheme: dark;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
+html[data-text-size="large"] {
+  font-size: 18px;
+}
+
+body {
+  margin: 0;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.card-heading {
+  font-family: var(--font-display);
+  font-size: 1.375rem; /* 22px at 16px base */
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.kpi-number {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 3.4vw, 3rem); /* 40px–48px */
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-surface {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  border-radius: 1rem;
+  padding: 1.75rem;
+}
+
+@media (min-width: 768px) {
+  .card-surface {
+    padding: 2rem;
+  }
+}
+
+.executive-card {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  border-radius: 1.125rem;
+}
+
+/* Decorative surfaces are removed when Data-Saver Mode is active. */
+html[data-data-saver="on"] .decorative {
+  display: none !important;
+}
+
+html[data-data-saver="on"] *,
+html[data-data-saver="on"] *::before,
+html[data-data-saver="on"] *::after {
+  animation-duration: 0s !important;
+  transition-duration: 0s !important;
+  box-shadow: none !important;
+}
+
+/* Focus ring aligned to Royal Emerald Teal */
+:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+::selection {
+  background-color: #0d9488;
+  color: #ffffff;
+}
