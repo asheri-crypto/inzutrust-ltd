@@ -1,6 +1,4 @@
-import type { Dictionary } from "@/lib/i18n";
-
-const kisw: Dictionary = {
+const kisw = {
   "brand.tagline": "Miundombinu ya uaminifu wa kukodi iliyothibitishwa Rwanda",
   "brand.footer": "INZUTRUST LTD • Kigali, Rwanda • Inazingatia Sheria N° 058/2021",
   "brand.compliance": "Inazingatia Sheria N° 058/2021 ya Ulinzi wa Takwimu za Binafsi",
@@ -86,7 +84,7 @@ const kisw: Dictionary = {
   "shell.demoAccount": "Akaunti ya majaribio",
   "shell.notifications": "Arifa",
   "shell.returnGateway": "Lango",
-  "shell.moduleBadge": "Sprint 2 Inafanya Kazi",
+  "shell.moduleBadge": "Sprint 3 Inafanya Kazi",
   "shell.moduleReady": "Moduli zote zimeunganishwa",
   "shell.quickInvite": "Jaribu kiungo cha mwaliko wa mmiliki",
 

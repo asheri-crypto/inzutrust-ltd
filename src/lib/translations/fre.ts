@@ -1,6 +1,4 @@
-import type { Dictionary } from "@/lib/i18n";
-
-const fre: Dictionary = {
+const fre = {
   "brand.tagline": "L'infrastructure de confiance locative vérifiée du Rwanda",
   "brand.footer": "INZUTRUST LTD • Kigali, Rwanda • Conforme à la Loi N° 058/2021",
   "brand.compliance": "Conforme à la Loi N° 058/2021 relative à la protection des données personnelles",
@@ -86,7 +84,7 @@ const fre: Dictionary = {
   "shell.demoAccount": "Compte de démo",
   "shell.notifications": "Notifications",
   "shell.returnGateway": "Portail",
-  "shell.moduleBadge": "Sprint 2 actif",
+  "shell.moduleBadge": "Sprint 3 actif",
   "shell.moduleReady": "Tous les modules sont connectés",
   "shell.quickInvite": "Tester le lien d'invitation du bailleur",
 

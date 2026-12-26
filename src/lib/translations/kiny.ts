@@ -1,6 +1,4 @@
-import type { Dictionary } from "@/lib/i18n";
-
-const kiny: Dictionary = {
+const kiny = {
   "brand.tagline": "Ibyo kwizerwa mu kukodesha byemejwe mu Rwanda",
   "brand.footer": "INZUTRUST LTD • Kigali, Rwanda • Ihubiranye n'Itegeko N° 058/2021",
   "brand.compliance": "Ihubiranye n'Itegeko N° 058/2021 ryerekeye kurinda amakuru y'umuntu",
@@ -86,7 +84,7 @@ const kiny: Dictionary = {
   "shell.demoAccount": "Konto y'igerageza",
   "shell.notifications": "Ubutumwa",
   "shell.returnGateway": "Injira",
-  "shell.moduleBadge": "Sprint 2 Irakora",
+  "shell.moduleBadge": "Sprint 3 Irakora",
   "shell.moduleReady": "Ibice byose biri ku murongo",
   "shell.quickInvite": "Gerageza isano y'itumiro rya nyir'inzu",
 

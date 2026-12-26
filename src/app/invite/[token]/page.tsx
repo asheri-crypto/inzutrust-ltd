@@ -12,6 +12,7 @@ import {
 } from "@/components/Icons";
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { UssdSimulator } from "@/components/UssdSimulator";
+import { markInvitationConfirmed } from "@/lib/sprint3-store";
 import { useAppContext } from "@/context/AppContext";
 import {
   completeInviteRegistration,
@@ -56,6 +57,7 @@ export default function InviteOnboardingPage() {
   const registerInvite = (code?: string) => {
     const updated = completeInviteRegistration(token, code);
     if (updated) setInvite(updated);
+    markInvitationConfirmed(token);
     setActiveUserId("usr_jcm_001");
     setStep("success");
   };
@@ -155,7 +157,7 @@ export default function InviteOnboardingPage() {
                 </div>
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
                   <Link
-                    href="/dashboard/screen-leases"
+                    href="/owner"
                     className="inline-flex items-center gap-2 rounded-xl bg-obsidian px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1E293B]"
                   >
                     <LinkInviteIcon size={16} />

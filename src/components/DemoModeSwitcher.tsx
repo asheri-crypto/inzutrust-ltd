@@ -159,11 +159,26 @@ export function DemoModeSwitcher() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTextSize(textSize === "normal" ? "large" : "normal")}
+                  onClick={() =>
+                    setTextSize(
+                      textSize === "normal"
+                        ? "large"
+                        : textSize === "large"
+                          ? "extraLarge"
+                          : "normal",
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald-trust/50"
                 >
                   <Type className="h-3.5 w-3.5 text-emerald-trust" />
-                  {t("prefs.textSize")}: {t(textSize === "normal" ? "prefs.normal" : "prefs.large")}
+                  {t("prefs.textSize")}:{" "}
+                  {t(
+                    textSize === "normal"
+                      ? "prefs.normal"
+                      : textSize === "large"
+                        ? "prefs.large"
+                        : "settings.textXlarge",
+                  )}
                 </button>
                 <button
                   type="button"

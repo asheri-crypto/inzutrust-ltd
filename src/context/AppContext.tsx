@@ -27,7 +27,7 @@ import {
 } from "@/lib/supabase";
 
 type Theme = "light" | "dark";
-type TextSize = "normal" | "large";
+type TextSize = "normal" | "large" | "extraLarge";
 type DataSource = "supabase" | "local";
 
 interface AppContextValue {
@@ -113,7 +113,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLanguageState(storedLang);
       }
       if (readStored(STORAGE.theme) === "dark") setThemeState("dark");
-      if (readStored(STORAGE.textSize) === "large") setTextSizeState("large");
+      const storedTextSize = readStored(STORAGE.textSize);
+      if (storedTextSize === "large" || storedTextSize === "extraLarge") {
+        setTextSizeState(storedTextSize);
+      }
       if (readStored(STORAGE.dataSaver) === "on") setDataSaverState(true);
       const storedUserId = readStored(STORAGE.userId);
       if (storedUserId && DEMO_USERS.some((u) => u.id === storedUserId)) {

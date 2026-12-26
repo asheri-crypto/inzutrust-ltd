@@ -7,9 +7,8 @@ import {
   OwnerBuildingIcon,
   ScreenLeaseIcon,
   ReportIcon,
-  BankLandmarkIcon,
   VerifiedSealIcon,
-  BillingIcon,
+  BellIcon,
   type BrandIconComponent,
 } from "@/components/Icons";
 import type { TranslationKey } from "@/lib/i18n";
@@ -27,27 +26,29 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { href: "/tenant/score", labelKey: "nav.score", icon: ScoreGaugeIcon },
     { href: "/tenant/pay", labelKey: "nav.payRent", icon: RentWalletIcon },
     { href: "/tenant/receipts", labelKey: "nav.receipts", icon: ReceiptSealIcon },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
+    { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
+    { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
   owner: [
-    { href: "/dashboard/control-center", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
-    { href: "/dashboard/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
-    { href: "/dashboard/screen-leases", labelKey: "nav.screenLeases", icon: ScreenLeaseIcon },
-    { href: "/dashboard/rra-bank", labelKey: "nav.rraBank", icon: ReportIcon },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
+    { href: "/owner", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
+    { href: "/owner/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
+    { href: "/lease-screening", labelKey: "nav.screenLeases", icon: ScreenLeaseIcon },
+    { href: "/checklist", labelKey: "nav.checklist", icon: ReceiptSealIcon },
+    { href: "/owner/reports", labelKey: "nav.rraBank", icon: ReportIcon },
+    { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
+    { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
   bank: [
-    { href: "/dashboard/verify-applicant", labelKey: "nav.verifyApplicant", icon: VerifiedSealIcon },
-    { href: "/dashboard/verified-reports", labelKey: "nav.verifiedReports", icon: ReportIcon },
-    { href: "/dashboard/partner-billing", labelKey: "nav.partnerBilling", icon: BillingIcon },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
+    { href: "/bank", labelKey: "nav.verifyApplicant", icon: VerifiedSealIcon },
+    { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
+    { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
 };
 
 export const ROLE_ICON: Record<Role, BrandIconComponent> = {
   tenant: PassportIcon,
   owner: OwnerBuildingIcon,
-  bank: BankLandmarkIcon,
+  bank: VerifiedSealIcon,
 };
 
 export function getNavForRole(role: Role): NavItem[] {

@@ -60,6 +60,10 @@ html[data-text-size="large"] {
   font-size: 18px;
 }
 
+html[data-text-size="extraLarge"] {
+  font-size: 20px;
+}
+
 body {
   margin: 0;
   background-color: var(--canvas);

@@ -23,7 +23,15 @@ function isActive(pathname: string, item: NavItem) {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const { t, role, activeUser, theme, toggleTheme, language, dataSource } = useAppContext();
-  const effectiveRole: Role = pathname.startsWith("/tenant") ? "tenant" : role;
+  const effectiveRole: Role = pathname.startsWith("/tenant")
+    ? "tenant"
+    : pathname.startsWith("/owner") ||
+        pathname.startsWith("/lease-screening") ||
+        pathname.startsWith("/checklist")
+      ? "owner"
+      : pathname.startsWith("/bank")
+        ? "bank"
+        : role;
   const nav = getNavForRole(effectiveRole);
   const [bellOpen, setBellOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
@@ -69,6 +77,10 @@ export function AppShell({ children }: AppShellProps) {
           <p className="mt-3 text-xs leading-relaxed text-slate-400">
             {t("brand.tagline")}
           </p>
+          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D97706]/40 bg-[#D97706]/15 px-2.5 py-0.5 font-mono text-[0.6rem] font-semibold uppercase tracking-wider text-[#FCD34D]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
+            {t("shell.moduleBadge")}
+          </span>
         </div>
 
         <nav aria-label={t("shell.navigation")} className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
@@ -198,6 +210,13 @@ export function AppShell({ children }: AppShellProps) {
                   <p className="text-[0.7rem] text-ink-muted">{n.detail}</p>
                 </div>
               ))}
+              <Link
+                href="/notifications"
+                onClick={() => setBellOpen(false)}
+                className="mt-2 block rounded-lg border border-emerald-trust/40 bg-accent-soft/40 py-2 text-center text-[0.7rem] font-semibold text-emerald-trust"
+              >
+                {t("nav.notifications")} →
+              </Link>
             </div>
           )}
         </header>
