@@ -15,7 +15,7 @@ import {
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { useAppContext } from "@/context/AppContext";
 import { downloadCertificatePdf } from "@/lib/receiptPdf";
-import { formatRwf, getPayments, getScoreOverride, type PaymentRecord } from "@/lib/store";
+import { formatRwf, getPayments, type PaymentRecord } from "@/lib/store";
 import type { TranslationKey } from "@/lib/i18n";
 
 const PASSPORT_ID = "INZ-8492-KGL";
@@ -62,7 +62,7 @@ export default function TenantPassportPage() {
     };
   }, []);
 
-  const score = getScoreOverride(tenantUser.id) ?? tenantUser.score;
+  const score = tenantUser.score;
   const normalized = Math.max(0, Math.min(100, Math.round((score / 1000) * 1000) / 10));
   const circumference = 2 * Math.PI * 54;
   const dashOffset = ringReady ? circumference * (1 - normalized / 100) : circumference;

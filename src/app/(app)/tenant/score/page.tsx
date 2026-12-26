@@ -10,7 +10,7 @@ import {
   VerifiedSealIcon,
 } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
-import { createTicket, getScoreOverride } from "@/lib/store";
+import { createTicket } from "@/lib/store";
 import type { TranslationKey } from "@/lib/i18n";
 
 interface Pillar {
@@ -63,7 +63,7 @@ type Values = Record<Pillar["key"], number>;
 
 export default function TenantScorePage() {
   const { t, tenantUser } = useAppContext();
-  const currentScore = getScoreOverride(tenantUser.id) ?? tenantUser.score;
+  const currentScore = tenantUser.score;
 
   // Baseline pillar values reconstructed from the verified score.
   const baseline: Values = useMemo(() => {

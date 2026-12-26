@@ -21,6 +21,7 @@ import {
   syncUnits,
   type UnitRecord,
 } from "@/lib/sprint3-store";
+import { formatRwf, getDemoAlerts, type DemoAlert } from "@/lib/store";
 
 interface AuditRow {
   id: string;
@@ -36,10 +37,12 @@ interface AuditRow {
 export default function NotificationsPage() {
   const { t, tenantUser } = useAppContext();
   const [units, setUnits] = useState<UnitRecord[]>([]);
+  const [alerts, setAlerts] = useState<DemoAlert[]>([]);
   const [audit, setAudit] = useState<AuditRow[]>([]);
 
   const refresh = useCallback(() => {
     setUnits(getUnits());
+    setAlerts(getDemoAlerts());
     const rows: AuditRow[] = [
       ...getPassportChecks().map((c) => ({
         id: c.id,
@@ -155,6 +158,60 @@ export default function NotificationsPage() {
           ))}
         </div>
         <p className="mt-2 text-[0.7rem] text-ink-muted">{t("notify.reminderDemo")}</p>
+      </section>
+
+      <section className="executive-card mt-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-soft text-champagne">
+              <ShieldAlert className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-bold text-ink">{t("notify.liveAlerts")}</h2>
+              <p className="text-xs text-ink-muted">{t("demo4.title")}</p>
+            </div>
+          </div>
+          <Badge tone={alerts.length > 0 ? "gold" : "neutral"}>{alerts.length} live</Badge>
+        </div>
+
+        {alerts.length === 0 ? (
+          <p className="mt-3 text-xs text-ink-muted">{t("notify.noAlerts")}</p>
+        ) : (
+          <div className="mt-4 space-y-2.5">
+            {alerts.map((alert) => (
+              <div
+                key={alert.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-champagne/40 bg-gold-soft/40 px-4 py-3"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-champagne text-white">
+                    <BellLucide className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-display text-sm font-bold text-ink">{t("notify.overdueTitle")}</p>
+                      <Badge tone="gold">{alert.days_late} DAYS LATE</Badge>
+                      <span className="font-mono text-[0.65rem] font-semibold text-champagne">
+                        {alert.score_delta > 0 ? `+${alert.score_delta}` : alert.score_delta} pts
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">{alert.detail}</p>
+                    <p className="mt-1 font-mono text-[0.62rem] text-ink-muted">
+                      {alert.reference} · {formatRwf(alert.amount_rwf)} ·{" "}
+                      {new Date(alert.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/tenant/pay"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-trust/50 bg-accent-soft/40 px-3 py-1.5 text-[0.68rem] font-semibold text-emerald-trust hover:border-emerald-trust"
+                >
+                  {t("notify.resolveNow")} →
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="executive-card mt-6 p-5">

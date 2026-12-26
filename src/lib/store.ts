@@ -6,6 +6,7 @@ const KEYS = {
   payments: "inzutrust:payments",
   tickets: "inzutrust:tickets",
   scores: "inzutrust:scoreOverrides",
+  demoAlerts: "inzutrust:demoAlerts",
 } as const;
 
 export interface InviteRecord {
@@ -248,6 +249,20 @@ export function getReceiptByCode(code: string): PaymentRecord | undefined {
   return getPayments().find((p) => p.code.toUpperCase() === upper);
 }
 
+export interface DemoAlert {
+  id: string;
+  kind: "overdue" | "payment";
+  title: string;
+  detail: string;
+  user_id: string;
+  tenant_name: string;
+  amount_rwf: number;
+  days_late: number;
+  score_delta: number;
+  reference: string;
+  created_at: string;
+}
+
 export interface CreatePaymentInput {
   user_id: string;
   tenant_name: string;
@@ -258,19 +273,20 @@ export interface CreatePaymentInput {
   payment_type: "full" | "partial";
   method: "momo" | "airtel" | "bank" | "ussd";
   phone: string;
+  created_at?: string;
 }
 
 export async function createPayment(input: CreatePaymentInput): Promise<{
   payment: PaymentRecord;
   synced: boolean;
 }> {
-  const now = new Date();
+  const createdAt = input.created_at ?? new Date().toISOString();
   const payment: PaymentRecord = {
     ...input,
     code: makeReceiptCode(),
     verification_fee_rwf: VERIFICATION_FEE_RWF,
-    month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
-    created_at: now.toISOString(),
+    month: createdAt.slice(0, 7),
+    created_at: createdAt,
     status: "verified",
     synced: false,
   };
@@ -323,6 +339,22 @@ export async function createPayment(input: CreatePaymentInput): Promise<{
   return { payment, synced };
 }
 
+export function getDemoAlerts(): DemoAlert[] {
+  return readList<DemoAlert>(KEYS.demoAlerts).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+}
+
+export function saveDemoAlert(alert: Omit<DemoAlert, "id" | "created_at">): DemoAlert {
+  const row: DemoAlert = {
+    ...alert,
+    id: `ALR-${new Date().getFullYear()}-${randomDigits(6)}`,
+    created_at: new Date().toISOString(),
+  };
+  writeList(KEYS.demoAlerts, [row, ...getDemoAlerts()].slice(0, 20));
+  return row;
+}
+
 export function getTickets(userId?: string): SupportTicket[] {
   const rows = readList<SupportTicket>(KEYS.tickets);
   return userId ? rows.filter((row) => row.user_id === userId) : rows;
@@ -369,14 +401,19 @@ export async function createTicket(input: Omit<SupportTicket, "id" | "created_at
   return { ticket, synced };
 }
 
-export function getScoreOverride(userId: string): number | undefined {
-  if (typeof window === "undefined") return undefined;
+export function getScoreOverrides(): Record<string, number> {
+  if (typeof window === "undefined") return {};
   try {
-    const map = JSON.parse(window.localStorage.getItem(KEYS.scores) ?? "{}") as Record<string, number>;
-    return typeof map[userId] === "number" ? map[userId] : undefined;
+    const parsed = JSON.parse(window.localStorage.getItem(KEYS.scores) ?? "{}") as Record<string, number>;
+    return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+export function getScoreOverride(userId: string): number | undefined {
+  const value = getScoreOverrides()[userId];
+  return typeof value === "number" ? value : undefined;
 }
 
 export function setScoreOverride(userId: string, score: number) {

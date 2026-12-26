@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Globe, Moon, Sun, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { BellIcon, ConsentKeyIcon, VerifiedSealIcon } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
 import { LANGUAGES } from "@/lib/i18n";
 import { getNavForRole, type NavItem } from "@/lib/navigation";
+import { getDemoAlerts, type DemoAlert } from "@/lib/store";
 import type { Role } from "@/lib/demo-data";
 
 interface AppShellProps {
@@ -35,6 +36,17 @@ export function AppShell({ children }: AppShellProps) {
   const nav = getNavForRole(effectiveRole);
   const [bellOpen, setBellOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [liveAlerts, setLiveAlerts] = useState<DemoAlert[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setLiveAlerts(getDemoAlerts().slice(0, 2));
+    });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   const roleBadge =
     role === "tenant"
@@ -204,6 +216,15 @@ export function AppShell({ children }: AppShellProps) {
                   <X className="h-3.5 w-3.5 text-ink-muted" />
                 </button>
               </div>
+              {liveAlerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className="mb-1.5 rounded-lg border border-champagne/40 bg-gold-soft/50 p-2.5"
+                >
+                  <p className="text-xs font-semibold text-champagne">{alert.title}</p>
+                  <p className="text-[0.7rem] text-ink-muted">{alert.detail}</p>
+                </div>
+              ))}
               {notifications.map((n) => (
                 <div key={n.title} className="rounded-lg bg-surface-muted p-2.5">
                   <p className="text-xs font-semibold text-ink">{n.title}</p>

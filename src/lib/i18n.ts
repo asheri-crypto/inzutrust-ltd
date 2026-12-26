@@ -672,6 +672,29 @@ const eng = {
   "settings.switchToTenant": "Tenant",
   "settings.switchToBank": "Bank Officer",
   "settings.formRequired": "Please enter a subject and message.",
+
+  // Screen 15 — Boss Demo Control Bar & live scenarios
+  "demo4.title": "Boss Demo Control Bar",
+  "demo4.panelTitle": "Live Presentation Control Panel",
+  "demo4.panelSubtitle": "5 personas · 3 one-click scenarios",
+  "demo4.hideClean": "Hide for Clean View",
+  "demo4.showControls": "Show Demo Controls",
+  "demo4.personas": "Switch persona & open dashboard",
+  "demo4.scenarios": "One-Click Live Demo Scenarios",
+  "demo4.scenarioPayment": "Simulate On-Time MoMo Payment (152,000 RWF)",
+  "demo4.scenarioLate": "Simulate 10-Day Late Payment Alert",
+  "demo4.scenarioInvite": "Test Owner Invite Link (INV-909-CLAU)",
+  "demo4.running": "Running scenario…",
+  "demo4.prefs": "Presentation preferences",
+  "demo4.openDashboard": "Open dashboard",
+  "demo4.paymentDone": "On-time MoMo payment logged",
+  "demo4.lateDone": "10-day overdue alert triggered",
+  "demo4.inviteDone": "Owner invite reset & ready",
+  "notify.liveAlerts": "Live overdue & payment alerts",
+  "notify.noAlerts": "No live alerts yet. Trigger one from the Boss Demo Control Bar.",
+  "notify.overdueTitle": "10-Day Overdue Rent Alert",
+  "notify.overdueDetail": "Posted 10 days after the due date · late marking affects the Trust Score",
+  "notify.resolveNow": "Open payment page",
 } as const;
 
 export type TranslationKey = keyof typeof eng;

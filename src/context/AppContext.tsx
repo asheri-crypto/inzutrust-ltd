@@ -9,8 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { DemoModeSwitcher } from "@/components/DemoModeSwitcher";
+import { DemoControlBar } from "@/components/DemoControlBar";
 import { DEFAULT_DEMO_USER_ID, DEMO_USERS, mergeRemoteUsers, type DemoUser, type Role } from "@/lib/demo-data";
+import { getScoreOverride, getScoreOverrides, setScoreOverride } from "@/lib/store";
 import {
   DEFAULT_LANGUAGE,
   translate,
@@ -45,6 +46,7 @@ interface AppContextValue {
   activeUser: DemoUser;
   tenantUser: DemoUser;
   setActiveUserId: (id: string) => void;
+  applyScoreDelta: (id: string, delta: number) => number;
   role: Role;
   dataSource: DataSource;
   supabaseDegraded: boolean;
@@ -73,6 +75,14 @@ const HTML_LANG: Record<Language, string> = {
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+function withScoreOverrides(list: DemoUser[]): DemoUser[] {
+  const overrides = getScoreOverrides();
+  return list.map((user) => {
+    const score = overrides[user.id];
+    return typeof score === "number" ? { ...user, score } : user;
+  });
+}
 
 function readStored(key: string): string | null {
   try {
@@ -123,6 +133,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setActiveUserIdState(storedUserId);
       }
       if (readStored(STORAGE.kycVerified) === "true") setKycVerifiedState(true);
+      setUsers((prev) => withScoreOverrides(prev));
     });
     return () => {
       active = false;
@@ -179,10 +190,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : [];
 
       if (userRows.length > 0 || scoreRows.length > 0) {
-        setUsers(mergeRemoteUsers(userRows, scoreRows));
+        setUsers(withScoreOverrides(mergeRemoteUsers(userRows, scoreRows)));
         setDataSource("supabase");
       } else {
-        setUsers(DEMO_USERS);
+        setUsers(withScoreOverrides(DEMO_USERS));
         setDataSource("local");
       }
       setIsLoadingUsers(false);
@@ -190,7 +201,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     void load().catch(() => {
       if (!cancelled) {
-        setUsers(DEMO_USERS);
+        setUsers(withScoreOverrides(DEMO_USERS));
         setDataSource("local");
         setIsLoadingUsers(false);
       }
@@ -240,6 +251,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     writeStored(STORAGE.userId, id);
   }, []);
 
+  const applyScoreDelta = useCallback(
+    (id: string, delta: number): number => {
+      const base = getScoreOverride(id) ?? users.find((u) => u.id === id)?.score ?? 0;
+      const next = Math.max(0, Math.min(1000, base + delta));
+      setScoreOverride(id, next);
+      setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, score: next } : u)));
+      const client = getSupabase();
+      if (client && !isSupabaseDegraded()) {
+        void Promise.resolve(
+          client
+            .from("trust_scores")
+            .update({ score: next, updated_at: new Date().toISOString() })
+            .eq("user_id", id),
+        ).catch(() => undefined);
+      }
+      return next;
+    },
+    [users],
+  );
+
   const setKycVerified = useCallback((verified: boolean) => {
     setKycVerifiedState(verified);
     writeStored(STORAGE.kycVerified, verified ? "true" : "false");
@@ -276,6 +307,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeUser,
       tenantUser,
       setActiveUserId,
+      applyScoreDelta,
       role: activeUser.role,
       dataSource,
       supabaseDegraded: isSupabaseConfigured && (dataSource === "local" || isSupabaseDegraded()),
@@ -301,6 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeUser,
       tenantUser,
       setActiveUserId,
+      applyScoreDelta,
       dataSource,
       retrySupabase,
       isLoadingUsers,
@@ -313,7 +346,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider value={value}>
       {children}
-      <DemoModeSwitcher />
+      <DemoControlBar />
     </AppContext.Provider>
   );
 }
