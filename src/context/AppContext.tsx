@@ -36,6 +36,7 @@ interface AppContextValue {
   setDataSaver: (enabled: boolean) => void;
   users: DemoUser[];
   activeUser: DemoUser;
+  tenantUser: DemoUser;
   setActiveUserId: (id: string) => void;
   role: Role;
   dataSource: DataSource;
@@ -222,6 +223,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [users, activeUserId],
   );
 
+  const tenantUser = useMemo(
+    () =>
+      activeUser.role === "tenant"
+        ? activeUser
+        : users.find((u) => u.role === "tenant") ?? DEMO_USERS[0],
+    [activeUser, users],
+  );
+
   const t = useCallback((key: TranslationKey) => translate(language, key), [language]);
 
   const value = useMemo<AppContextValue>(
@@ -238,6 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDataSaver,
       users,
       activeUser,
+      tenantUser,
       setActiveUserId,
       role: activeUser.role,
       dataSource,
@@ -260,6 +270,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDataSaver,
       users,
       activeUser,
+      tenantUser,
       setActiveUserId,
       dataSource,
       isLoadingUsers,

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
-  CheckCircle2,
   Database,
   HardDrive,
-  Lock,
-  ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import {
+  ConsentKeyIcon,
+  ReceiptSealIcon,
+  VerifiedSealIcon,
+} from "@/components/Icons";
+import { OwnerInvitePanel } from "@/components/OwnerInvitePanel";
 import { useAppContext } from "@/context/AppContext";
 import { getNavForRole } from "@/lib/navigation";
 
@@ -48,7 +51,7 @@ export function DashboardView({ section }: DashboardViewProps) {
           </p>
           <div className="mt-2 flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-emerald-trust">
-              <CurrentIcon className="h-5 w-5" />
+              <CurrentIcon size={22} />
             </span>
             <h1 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-ink sm:text-3xl">
               {t(current.labelKey)}
@@ -127,7 +130,7 @@ export function DashboardView({ section }: DashboardViewProps) {
                     className="group flex items-center gap-3 rounded-xl border border-line bg-canvas p-4 transition-colors hover:border-emerald-trust/60"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-emerald-trust">
-                      <Icon className="h-4 w-4" />
+                      <Icon size={17} />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                       {t(item.labelKey)}
@@ -145,17 +148,17 @@ export function DashboardView({ section }: DashboardViewProps) {
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-ink-muted">
               <li className="flex items-center gap-2.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-trust" />
+                <ReceiptSealIcon size={17} className="shrink-0" />
                 <span>
                   {t("dash.verifiedIdentity")} · {activeUser.tin}
                 </span>
               </li>
               <li className="flex items-center gap-2.5">
-                <Lock className="h-4 w-4 shrink-0 text-champagne" />
+                <ConsentKeyIcon size={17} className="shrink-0" />
                 <span>{t("dash.consentStatus")}</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-trust" />
+                <VerifiedSealIcon size={17} className="shrink-0" />
                 <span>{t("shell.moduleReady")} · {t("shell.moduleBadge")}</span>
               </li>
             </ul>
@@ -194,7 +197,7 @@ export function DashboardView({ section }: DashboardViewProps) {
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-ink-muted">{t("dash.moduleNote")}</dt>
-                <dd className="font-mono font-semibold text-champagne">S1</dd>
+                <dd className="font-mono font-semibold text-champagne">S2</dd>
               </div>
             </dl>
 
@@ -204,6 +207,8 @@ export function DashboardView({ section }: DashboardViewProps) {
           </div>
         </aside>
       </div>
+
+      {section === "screen-leases" && <OwnerInvitePanel />}
     </div>
   );
 }

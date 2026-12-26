@@ -3,15 +3,17 @@
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Building2,
-  CheckCircle2,
   HardDrive,
   Database,
   Moon,
-  ShieldCheck,
   Sun,
-  UserRound,
 } from "lucide-react";
+import {
+  ComplianceIcon,
+  OwnerBuildingIcon,
+  PassportIcon,
+  VerifiedSealIcon,
+} from "@/components/Icons";
 import { ImigongoWatermark } from "@/components/ImigongoWatermark";
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
@@ -50,8 +52,8 @@ export default function GatewayPage() {
 
         <div className="relative z-10 my-10 flex flex-1 flex-col justify-center lg:my-12">
           <span className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-champagne/40 bg-champagne/10 px-3 py-1 text-xs font-medium text-amber-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {t("gateway.eyebrow")}
+            <VerifiedSealIcon size={15} />
+            {t("brand.welcome")} · {t("gateway.eyebrow")}
           </span>
           <h1 className="font-display text-[2.25rem] leading-[1.12] font-extrabold tracking-[-0.035em] text-[#F8FAFC] sm:text-[2.75rem] lg:text-[3rem]">
             {t("gateway.title")}
@@ -67,7 +69,7 @@ export default function GatewayPage() {
               t("gateway.feature3"),
             ].map((line) => (
               <li key={line} className="flex items-center gap-3 text-sm text-slate-200">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <ComplianceIcon size={17} className="shrink-0 text-emerald-400" />
                 {line}
               </li>
             ))}
@@ -146,7 +148,7 @@ export default function GatewayPage() {
                 className="executive-card group flex flex-col p-6 text-left transition-all hover:-translate-y-0.5 hover:border-emerald-trust/70"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-emerald-trust">
-                  <UserRound className="h-6 w-6" />
+                  <PassportIcon size={28} />
                 </span>
                 <span className="mt-4 inline-flex w-fit rounded-full bg-surface-muted px-2.5 py-1 text-[0.68rem] font-medium text-ink-muted">
                   {t("gateway.tenantBadge")}
@@ -169,7 +171,7 @@ export default function GatewayPage() {
                 className="executive-card group flex flex-col p-6 text-left transition-all hover:-translate-y-0.5 hover:border-champagne/70"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-gold-soft text-champagne">
-                  <Building2 className="h-6 w-6" />
+                  <OwnerBuildingIcon size={28} />
                 </span>
                 <span className="mt-4 inline-flex w-fit rounded-full bg-surface-muted px-2.5 py-1 text-[0.68rem] font-medium text-ink-muted">
                   {t("gateway.ownerBadge")}

@@ -1,55 +1,53 @@
 import {
-  LayoutDashboard,
-  Wallet,
-  ReceiptText,
-  FileCheck2,
-  Settings,
-  Building2,
-  ShieldCheck,
-  ClipboardList,
-  CreditCard,
-  Landmark,
-  FileBarChart2,
-  UserSearch,
-  ScrollText,
-  type LucideIcon,
-} from "lucide-react";
+  PassportIcon,
+  ScoreGaugeIcon,
+  RentWalletIcon,
+  ReceiptSealIcon,
+  SettingsIcon,
+  OwnerBuildingIcon,
+  ScreenLeaseIcon,
+  ReportIcon,
+  BankLandmarkIcon,
+  VerifiedSealIcon,
+  BillingIcon,
+  type BrandIconComponent,
+} from "@/components/Icons";
 import type { TranslationKey } from "@/lib/i18n";
 import type { Role } from "@/lib/demo-data";
 
 export interface NavItem {
   href: string;
   labelKey: TranslationKey;
-  icon: LucideIcon;
+  icon: BrandIconComponent;
 }
 
 export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   tenant: [
-    { href: "/dashboard/overview", labelKey: "nav.dashboard", icon: LayoutDashboard },
-    { href: "/dashboard/pay-rent", labelKey: "nav.payRent", icon: Wallet },
-    { href: "/dashboard/receipts", labelKey: "nav.receipts", icon: ReceiptText },
-    { href: "/dashboard/lease", labelKey: "nav.lease", icon: FileCheck2 },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: Settings },
+    { href: "/tenant", labelKey: "nav.dashboard", icon: PassportIcon },
+    { href: "/tenant/score", labelKey: "nav.score", icon: ScoreGaugeIcon },
+    { href: "/tenant/pay", labelKey: "nav.payRent", icon: RentWalletIcon },
+    { href: "/tenant/receipts", labelKey: "nav.receipts", icon: ReceiptSealIcon },
+    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
   owner: [
-    { href: "/dashboard/control-center", labelKey: "nav.controlCenter", icon: Building2 },
-    { href: "/dashboard/properties", labelKey: "nav.properties", icon: Landmark },
-    { href: "/dashboard/screen-leases", labelKey: "nav.screenLeases", icon: ShieldCheck },
-    { href: "/dashboard/rra-bank", labelKey: "nav.rraBank", icon: FileBarChart2 },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: Settings },
+    { href: "/dashboard/control-center", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
+    { href: "/dashboard/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
+    { href: "/dashboard/screen-leases", labelKey: "nav.screenLeases", icon: ScreenLeaseIcon },
+    { href: "/dashboard/rra-bank", labelKey: "nav.rraBank", icon: ReportIcon },
+    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
   bank: [
-    { href: "/dashboard/verify-applicant", labelKey: "nav.verifyApplicant", icon: UserSearch },
-    { href: "/dashboard/verified-reports", labelKey: "nav.verifiedReports", icon: ScrollText },
-    { href: "/dashboard/partner-billing", labelKey: "nav.partnerBilling", icon: CreditCard },
-    { href: "/dashboard/settings", labelKey: "nav.settings", icon: Settings },
+    { href: "/dashboard/verify-applicant", labelKey: "nav.verifyApplicant", icon: VerifiedSealIcon },
+    { href: "/dashboard/verified-reports", labelKey: "nav.verifiedReports", icon: ReportIcon },
+    { href: "/dashboard/partner-billing", labelKey: "nav.partnerBilling", icon: BillingIcon },
+    { href: "/dashboard/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
 };
 
-export const ROLE_ICON: Record<Role, LucideIcon> = {
-  tenant: ClipboardList,
-  owner: Building2,
-  bank: Landmark,
+export const ROLE_ICON: Record<Role, BrandIconComponent> = {
+  tenant: PassportIcon,
+  owner: OwnerBuildingIcon,
+  bank: BankLandmarkIcon,
 };
 
 export function getNavForRole(role: Role): NavItem[] {

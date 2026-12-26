@@ -125,6 +125,114 @@ html[data-data-saver="on"] *::after {
   box-shadow: none !important;
 }
 
+/* Screen 3 — 3D Metallic Rental Passport */
+.passport-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(circle at 14% 12%, rgba(13, 148, 136, 0.24), transparent 42%),
+    radial-gradient(circle at 88% 84%, rgba(217, 119, 6, 0.18), transparent 48%),
+    linear-gradient(135deg, #1e293b 0%, #0f172a 48%, #090d16 100%);
+  box-shadow:
+    0 26px 60px -24px rgba(15, 23, 42, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(217, 119, 6, 0.28);
+  color: #f8fafc;
+  isolation: isolate;
+}
+
+.passport-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    135deg,
+    #fbbf24 0%,
+    #d97706 22%,
+    #92400e 40%,
+    #fcd34d 58%,
+    #b45309 78%,
+    #fbbf24 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.95;
+}
+
+.passport-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 22%,
+    rgba(255, 255, 255, 0.07) 42%,
+    rgba(251, 191, 36, 0.1) 50%,
+    rgba(255, 255, 255, 0.03) 58%,
+    transparent 78%
+  );
+  transform: rotate(-4deg) scale(1.2);
+  pointer-events: none;
+}
+
+.passport-emboss {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.08))
+    drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.6));
+  opacity: 0.14;
+}
+
+.passport-chip {
+  background: linear-gradient(135deg, #fde68a 0%, #d97706 45%, #b45309 60%, #fbbf24 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 2px 8px rgba(217, 119, 6, 0.3);
+}
+
+.trust-ring-track {
+  stroke: rgba(248, 250, 252, 0.12);
+}
+
+.trust-ring-progress {
+  stroke-dasharray: 339.292;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 0 6px rgba(13, 148, 136, 0.6));
+}
+
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: 339.292;
+  }
+}
+
+.trust-ring-animate {
+  animation: ring-draw 1.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes passport-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.passport-enter {
+  animation: passport-in 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* 12-month payment heatmap */
+.heatmap-cell {
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+.heatmap-cell:hover {
+  transform: translateY(-3px);
+  border-color: #d97706;
+}
+
 /* Focus ring aligned to Royal Emerald Teal */
 :focus-visible {
   outline: 2px solid #0d9488;

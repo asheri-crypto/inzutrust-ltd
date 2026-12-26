@@ -8,14 +8,17 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  FileText,
-  Landmark,
   Lock,
   Moon,
-  ShieldCheck,
   Sun,
-  UserRound,
 } from "lucide-react";
+import {
+  BankLandmarkIcon,
+  ConsentKeyIcon,
+  PassportIcon,
+  ReceiptSealIcon,
+  VerifiedSealIcon,
+} from "@/components/Icons";
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
 import { useAppContext } from "@/context/AppContext";
@@ -96,10 +99,10 @@ function KycFlowContent({ roleParam }: { roleParam: string | null }) {
   const [completedAt, setCompletedAt] = useState<string | null>(null);
 
   const steps = [
-    { label: "kyc.step1", icon: UserRound },
-    { label: "kyc.step2", icon: Landmark },
-    { label: "kyc.step3", icon: ShieldCheck },
-    { label: "kyc.step4", icon: FileText },
+    { label: "kyc.step1", icon: PassportIcon },
+    { label: "kyc.step2", icon: BankLandmarkIcon },
+    { label: "kyc.step3", icon: ConsentKeyIcon },
+    { label: "kyc.step4", icon: ReceiptSealIcon },
   ];
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -201,7 +204,7 @@ function KycFlowContent({ roleParam }: { roleParam: string | null }) {
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-9">
         <div className="mb-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-trust/30 bg-accent-soft/60 px-3 py-1 text-xs font-semibold text-emerald-trust">
-            <ShieldCheck className="h-3.5 w-3.5" />
+            <VerifiedSealIcon size={15} />
             {t("kyc.eyebrow")}
           </span>
           <h1 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">
@@ -233,7 +236,7 @@ function KycFlowContent({ roleParam }: { roleParam: string | null }) {
                               : "border-line bg-surface-muted text-ink-muted"
                         }`}
                       >
-                        {done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                        {done ? <Check className="h-4 w-4" /> : <Icon size={17} />}
                       </span>
                       <span className="h-0.5 flex-1 bg-line" />
                     </div>
@@ -545,7 +548,7 @@ function KycFlowContent({ roleParam }: { roleParam: string | null }) {
                       onClick={handleSubmit}
                       className="inline-flex items-center gap-2 rounded-xl bg-champagne px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
                     >
-                      <ShieldCheck className="h-4 w-4" />
+                      <VerifiedSealIcon size={16} />
                       {t("kyc.complete")}
                     </button>
                   )}

@@ -3,18 +3,18 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Globe, Lock, Moon, Sun, ShieldCheck } from "lucide-react";
+import { Globe, Moon, Sun, X } from "lucide-react";
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
+import { BellIcon, ConsentKeyIcon, VerifiedSealIcon } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
 import { LANGUAGES } from "@/lib/i18n";
 import { getNavForRole, type NavItem } from "@/lib/navigation";
+import type { Role } from "@/lib/demo-data";
 
 interface AppShellProps {
   children: ReactNode;
 }
-
-const SIDEBAR_FOOTER = "INZUTRUST LTD • Kigali, Rwanda • Compliant with Law N° 058/2021";
 
 function isActive(pathname: string, item: NavItem) {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -23,7 +23,8 @@ function isActive(pathname: string, item: NavItem) {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const { t, role, activeUser, theme, toggleTheme, language, dataSource } = useAppContext();
-  const nav = getNavForRole(role);
+  const effectiveRole: Role = pathname.startsWith("/tenant") ? "tenant" : role;
+  const nav = getNavForRole(effectiveRole);
   const [bellOpen, setBellOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
 
@@ -41,7 +42,7 @@ export function AppShell({ children }: AppShellProps) {
           ? "Verified report ready"
           : role === "owner"
             ? "New applicant screened"
-            : "Rent receipt issued",
+            : "Inyemezabwishyu yemejwe",
       detail:
         role === "bank"
           ? "Credit assessment reference #INZ-2419"
@@ -90,10 +91,10 @@ export function AppShell({ children }: AppShellProps) {
               >
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                    active ? "bg-[#0D9488] text-white" : "bg-white/5 text-slate-400 group-hover:text-white"
+                    active ? "bg-[#0D9488] text-white" : "bg-white/5 text-slate-300 group-hover:text-white"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon size={19} className={active ? "text-white" : undefined} />
                 </span>
                 <span className="truncate">{t(item.labelKey)}</span>
                 {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#D97706]" />}
@@ -116,10 +117,10 @@ export function AppShell({ children }: AppShellProps) {
                 {t(activeUser.labelKey)} · {roleBadge}
               </p>
             </div>
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#0D9488]" />
+            <VerifiedSealIcon size={18} className="text-[#0D9488]" />
           </div>
           <p className="mt-4 border-t border-white/10 pt-3 text-[0.66rem] leading-relaxed text-slate-400">
-            {SIDEBAR_FOOTER}
+            {t("brand.footer")}
           </p>
         </div>
       </aside>
@@ -134,7 +135,10 @@ export function AppShell({ children }: AppShellProps) {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setLangOpen((v) => !v)}
+              onClick={() => {
+                setLangOpen((v) => !v);
+                setBellOpen(false);
+              }}
               aria-label={t("lang.label")}
               aria-expanded={langOpen}
               className="flex h-9 items-center gap-1 rounded-lg border border-line bg-canvas px-2 text-xs font-semibold text-ink"
@@ -156,25 +160,38 @@ export function AppShell({ children }: AppShellProps) {
             </button>
             <button
               type="button"
-              onClick={() => setBellOpen((v) => !v)}
+              onClick={() => {
+                setBellOpen((v) => !v);
+                setLangOpen(false);
+              }}
               aria-label={t("shell.notifications")}
               aria-expanded={bellOpen}
               className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-canvas text-ink"
             >
-              <Bell className="h-4 w-4" />
+              <BellIcon size={18} />
               <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-champagne" />
             </button>
           </div>
 
           {langOpen && (
             <div className="executive-card absolute top-14 right-3 z-40 w-56 p-3">
-              <p className="mb-2 px-1 text-xs font-semibold text-ink-muted">{t("lang.label")}</p>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <p className="text-xs font-semibold text-ink-muted">{t("lang.label")}</p>
+                <button type="button" onClick={() => setLangOpen(false)} aria-label={t("common.close")}>
+                  <X className="h-3.5 w-3.5 text-ink-muted" />
+                </button>
+              </div>
               <LanguagePills compact className="flex-col" />
             </div>
           )}
           {bellOpen && (
             <div className="executive-card absolute top-14 right-3 z-40 w-72 p-3">
-              <p className="mb-2 px-1 text-xs font-semibold text-ink">{t("shell.notifications")}</p>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <p className="text-xs font-semibold text-ink">{t("shell.notifications")}</p>
+                <button type="button" onClick={() => setBellOpen(false)} aria-label={t("common.close")}>
+                  <X className="h-3.5 w-3.5 text-ink-muted" />
+                </button>
+              </div>
               {notifications.map((n) => (
                 <div key={n.title} className="rounded-lg bg-surface-muted p-2.5">
                   <p className="text-xs font-semibold text-ink">{n.title}</p>
@@ -189,8 +206,8 @@ export function AppShell({ children }: AppShellProps) {
           <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">{children}</div>
           <div className="mx-auto mt-8 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-line pt-4 pr-2 text-[0.68rem] text-ink-muted lg:pr-52">
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3 w-3 text-emerald-trust" />
-              {SIDEBAR_FOOTER}
+              <ConsentKeyIcon size={14} />
+              {t("brand.footer")}
             </span>
             <span className="font-mono uppercase tracking-wider">
               {dataSource === "supabase" ? t("common.online") : t("common.offline")}
@@ -216,7 +233,7 @@ export function AppShell({ children }: AppShellProps) {
                 active ? "text-emerald-trust" : "text-ink-muted"
               }`}
             >
-              <Icon className="h-5 w-5 shrink-0" />
+              <Icon size={20} />
               <span className="w-full truncate text-[0.6rem] font-semibold leading-tight">
                 {t(item.labelKey).split(" & ")[0]}
               </span>

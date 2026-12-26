@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Check,
   ChevronUp,
@@ -9,10 +10,12 @@ import {
   Moon,
   Sun,
   Type,
-  ZapOff,
   X,
+  ZapOff,
 } from "lucide-react";
+import { LinkInviteIcon, PassportIcon } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
+import { DEMO_INVITE_TOKEN } from "@/lib/store";
 
 export function DemoModeSwitcher() {
   const {
@@ -115,7 +118,7 @@ export function DemoModeSwitcher() {
           </div>
 
           <div className="border-t border-line bg-surface-muted/50 px-4 py-3">
-            <div className="mb-3 flex items-center justify-between gap-2 text-xs text-ink-muted">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
               <span className="inline-flex items-center gap-1.5">
                 {dataSource === "supabase" ? (
                   <Database className="h-3.5 w-3.5 text-emerald-trust" />
@@ -124,42 +127,62 @@ export function DemoModeSwitcher() {
                 )}
                 {dataSource === "supabase" ? t("common.online") : t("common.offline")}
               </span>
-              <span className="font-mono">{users.length} profiles</span>
+              <span className="font-mono">{users.length} {t("demo.profiles")}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald-trust/50"
-              >
-                {theme === "dark" ? (
-                  <Sun className="h-3.5 w-3.5 text-champagne" />
-                ) : (
-                  <Moon className="h-3.5 w-3.5 text-obsidian" />
-                )}
-                {theme === "dark" ? t("prefs.light") : t("prefs.dark")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTextSize(textSize === "normal" ? "large" : "normal")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald-trust/50"
-              >
-                <Type className="h-3.5 w-3.5 text-emerald-trust" />
-                {t("prefs.textSize")}: {t(textSize === "normal" ? "prefs.normal" : "prefs.large")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDataSaver(!dataSaver)}
-                aria-pressed={dataSaver}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                  dataSaver
-                    ? "border-emerald-trust bg-emerald-trust text-white"
-                    : "border-line bg-surface text-ink hover:border-emerald-trust/50"
-                }`}
-              >
-                <ZapOff className="h-3.5 w-3.5" />
-                {t("prefs.dataSaver")}
-              </button>
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald-trust/50"
+                >
+                  {theme === "dark" ? (
+                    <Sun className="h-3.5 w-3.5 text-champagne" />
+                  ) : (
+                    <Moon className="h-3.5 w-3.5 text-obsidian" />
+                  )}
+                  {theme === "dark" ? t("prefs.light") : t("prefs.dark")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTextSize(textSize === "normal" ? "large" : "normal")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald-trust/50"
+                >
+                  <Type className="h-3.5 w-3.5 text-emerald-trust" />
+                  {t("prefs.textSize")}: {t(textSize === "normal" ? "prefs.normal" : "prefs.large")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDataSaver(!dataSaver)}
+                  aria-pressed={dataSaver}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                    dataSaver
+                      ? "border-emerald-trust bg-emerald-trust text-white"
+                      : "border-line bg-surface text-ink hover:border-emerald-trust/50"
+                  }`}
+                >
+                  <ZapOff className="h-3.5 w-3.5" />
+                  {t("prefs.dataSaver")}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Link
+                  href={`/invite/${DEMO_INVITE_TOKEN}`}
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-champagne/50 bg-gold-soft/50 px-2 py-2 text-[0.7rem] font-semibold text-ink hover:border-champagne"
+                >
+                  <LinkInviteIcon size={15} />
+                  {t("shell.quickInvite")}
+                </Link>
+                <Link
+                  href="/tenant"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-trust/50 bg-accent-soft/50 px-2 py-2 text-[0.7rem] font-semibold text-ink hover:border-emerald-trust"
+                >
+                  <PassportIcon size={15} />
+                  {t("nav.dashboard")}
+                </Link>
+              </div>
             </div>
           </div>
         </div>
