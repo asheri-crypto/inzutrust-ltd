@@ -23,7 +23,8 @@ function isActive(pathname: string, item: NavItem) {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
-  const { t, role, activeUser, theme, toggleTheme, language, dataSource } = useAppContext();
+  const { t, role, activeUser, theme, toggleTheme, language, dataSource, isLoadingUsers } =
+    useAppContext();
   const effectiveRole: Role = pathname.startsWith("/tenant")
     ? "tenant"
     : pathname.startsWith("/owner") ||
@@ -250,7 +251,11 @@ export function AppShell({ children }: AppShellProps) {
               {t("brand.footer")}
             </span>
             <span className="font-mono uppercase tracking-wider">
-              {dataSource === "supabase" ? t("common.online") : t("common.offline")}
+              {isLoadingUsers
+                ? t("common.syncing")
+                : dataSource === "supabase"
+                  ? t("common.online")
+                  : t("common.offline")}
             </span>
           </div>
         </main>

@@ -187,7 +187,7 @@ export function DemoControlBar() {
       {open && (
         <section
           aria-label={t("demo4.title")}
-          className="glass-panel flex max-h-[calc(100vh-7rem)] w-[min(25rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl"
+          className="glass-panel flex max-h-[calc(100vh-9rem)] w-[min(25rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl md:max-h-[calc(100vh-8rem)]"
         >
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line/80 px-4 py-3.5">
             <div className="min-w-0">

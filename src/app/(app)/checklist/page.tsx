@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ImagePlus, ShieldCheck, X } from "lucide-react";
+import { Check, Download, ImagePlus, ShieldCheck, X } from "lucide-react";
 import {
   ConsentKeyIcon,
   ReceiptSealIcon,
@@ -20,6 +20,7 @@ import {
   type LeaseRecord,
   type UnitRecord,
 } from "@/lib/sprint3-store";
+import { downloadDigitalLeasePdf } from "@/lib/sprint3-pdf";
 
 type ConditionValue = "good" | "fair" | "damage";
 const CHECKLIST_ITEM_KEYS = [
@@ -137,6 +138,28 @@ export default function ChecklistPage() {
     t("check.clause5"),
     ...(contractType === "commercial" ? [t("check.commercialClause1"), t("check.commercialClause2")] : []),
   ];
+
+  const exportLeasePdf = () => {
+    if (!selectedUnit) return;
+    const latest = leases[0];
+    void downloadDigitalLeasePdf({
+      reference: latest?.id ?? `INZ-LEASE-${selectedUnit.unit_code}`,
+      contractType: contractType,
+      propertyName: selectedUnit.property_name,
+      unitCode: selectedUnit.unit_code,
+      floor: selectedUnit.floor,
+      tenantName: tenantName.trim() || selectedUnit.tenant_name || "Tenant",
+      ownerName: activeUser.full_name,
+      depositRwf: Number(deposit) || 0,
+      monthlyRentRwf: selectedUnit.monthly_rent_rwf,
+      serviceChargeRwf: selectedUnit.service_charge_rwf,
+      startDate,
+      endDate,
+      clauses,
+      tenantSignedAt: tenantSignedAt || latest?.tenant_signed_at,
+      ownerSignedAt: ownerSignedAt || latest?.owner_signed_at,
+    });
+  };
 
   return (
     <div>
@@ -304,10 +327,16 @@ export default function ChecklistPage() {
                 <ConsentKeyIcon size={17} />
                 {t("check.dualStamp")}
               </div>
-              <button type="button" onClick={saveRecord} className={S3.btnPrimary}>
-                <ShieldCheck className="h-4 w-4" />
-                {t("check.saveLease")}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={exportLeasePdf} className={S3.btnSecondary}>
+                  <Download className="h-4 w-4" />
+                  {t("check.downloadLeasePdf")}
+                </button>
+                <button type="button" onClick={saveRecord} className={S3.btnPrimary}>
+                  <ShieldCheck className="h-4 w-4" />
+                  {t("check.saveLease")}
+                </button>
+              </div>
             </div>
           </section>
         </div>

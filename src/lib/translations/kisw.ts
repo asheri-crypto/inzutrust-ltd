@@ -17,6 +17,7 @@ const kisw = {
   "common.step": "Hatua",
   "common.online": "Supabase moja kwa moja",
   "common.offline": "Takwimu za majaribio",
+  "common.syncing": "Inasawazisha takwimu…",
   "common.close": "Funga",
   "common.save": "Hifadhi",
   "common.copy": "Nakili kiungo",

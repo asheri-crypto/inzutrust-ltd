@@ -17,6 +17,7 @@ const kiny = {
   "common.step": "Intambwe",
   "common.online": "Supabase nzima",
   "common.offline": "Amakuru y'igerageza",
+  "common.syncing": "Huzuza amakuru y'igerageza…",
   "common.close": "Funga",
   "common.save": "Bika",
   "common.copy": "Kopiya isano",

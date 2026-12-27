@@ -17,6 +17,7 @@ const fre = {
   "common.step": "Étape",
   "common.online": "Supabase en direct",
   "common.offline": "Données de démo locales",
+  "common.syncing": "Synchronisation des données…",
   "common.close": "Fermer",
   "common.save": "Enregistrer",
   "common.copy": "Copier le lien",

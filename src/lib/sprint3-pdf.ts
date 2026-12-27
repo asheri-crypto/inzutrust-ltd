@@ -259,6 +259,86 @@ export async function downloadBankIntegrityCertificatePdf(
   doc.save(`${check.certificate_ref}-INZUTRUST-integrity-certificate.pdf`);
 }
 
+/** Screen 8 — Bilingual digital lease with dual OTP signature stamps. */
+export async function downloadDigitalLeasePdf(options: {
+  reference: string;
+  contractType: "residential" | "commercial";
+  propertyName: string;
+  unitCode: string;
+  floor: string;
+  tenantName: string;
+  ownerName: string;
+  depositRwf: number;
+  monthlyRentRwf: number;
+  serviceChargeRwf: number;
+  startDate: string;
+  endDate: string;
+  clauses: string[];
+  tenantSignedAt?: string;
+  ownerSignedAt?: string;
+}) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const width = header(doc, "DIGITAL LEASE • KINY / ENG");
+
+  doc.setTextColor(...OBSIDIAN);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.text("Verified Digital Rental Lease", 56, 146);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...SLATE);
+  doc.text(
+    "Bilingual lease record (KINY / ENG) archived under tenant consent • Law N° 058/2021",
+    56,
+    164,
+  );
+
+  const details: [string, string][] = [
+    ["Lease reference", options.reference],
+    ["Contract type", options.contractType.toUpperCase()],
+    ["Property / unit", `${options.propertyName} · ${options.unitCode} (${options.floor})`],
+    ["Tenant", options.tenantName],
+    ["Property owner", options.ownerName],
+    ["Monthly rent + service", formatRwf(options.monthlyRentRwf + options.serviceChargeRwf)],
+    ["Caution deposit", formatRwf(options.depositRwf)],
+    ["Lease term", `${options.startDate} → ${options.endDate}`],
+    ["Tenant OTP stamp", options.tenantSignedAt ? `SIGNED · ${new Date(options.tenantSignedAt).toLocaleString()}` : "PENDING"],
+    ["Owner OTP stamp", options.ownerSignedAt ? `SIGNED · ${new Date(options.ownerSignedAt).toLocaleString()}` : "PENDING"],
+  ];
+
+  let y = 198;
+  for (const [label, value] of details) {
+    row(doc, label, value.slice(0, 72), y, width);
+    y += 28;
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...OBSIDIAN);
+  doc.text("Lease clauses / Ibingo by'Amasezerano", 56, y + 16);
+  y += 32;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...SLATE);
+  for (const clause of options.clauses) {
+    const lines = doc.splitTextToSize(`• ${clause}`, width - 112) as string[];
+    if (y + lines.length * 12 > 730) {
+      doc.addPage();
+      y = 64;
+    }
+    doc.text(lines, 56, y);
+    y += lines.length * 12 + 6;
+  }
+
+  if (y + 60 > 780) {
+    doc.addPage();
+    y = 64;
+  }
+  seal(doc, options.reference, width, y + 12);
+  doc.save(`${options.reference}-INZUTRUST-digital-lease.pdf`);
+}
+
 /** Helper for building a compact ledger slice in PDFs if needed. */
 export function sumCollections(rows: OwnerCollectionRecord[]) {
   return rows.reduce((sum, row) => sum + (row as PaymentRecord).amount_rwf, 0);
