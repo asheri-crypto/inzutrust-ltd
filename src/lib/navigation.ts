@@ -26,6 +26,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { href: "/tenant/score", labelKey: "nav.score", icon: ScoreGaugeIcon },
     { href: "/tenant/pay", labelKey: "nav.payRent", icon: RentWalletIcon },
     { href: "/tenant/receipts", labelKey: "nav.receipts", icon: ReceiptSealIcon },
+    { href: "/checklist", labelKey: "nav.checklist", icon: ReceiptSealIcon },
     { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
     { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
@@ -33,6 +34,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { href: "/owner", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
     { href: "/owner/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
     { href: "/lease-screening", labelKey: "nav.screenLeases", icon: ScreenLeaseIcon },
+    { href: "/bank", labelKey: "nav.verifyApplicant", icon: VerifiedSealIcon },
     { href: "/checklist", labelKey: "nav.checklist", icon: ReceiptSealIcon },
     { href: "/owner/reports", labelKey: "nav.rraBank", icon: ReportIcon },
     { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
@@ -52,9 +54,9 @@ export const ROLE_ICON: Record<Role, BrandIconComponent> = {
 };
 
 export function getNavForRole(role: Role): NavItem[] {
-  return NAV_BY_ROLE[role];
+  return NAV_BY_ROLE[role] ?? NAV_BY_ROLE.tenant;
 }
 
 export function getDefaultHref(role: Role): string {
-  return NAV_BY_ROLE[role][0].href;
+  return getNavForRole(role)[0].href;
 }

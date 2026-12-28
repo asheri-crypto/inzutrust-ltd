@@ -1,19 +1,10 @@
-import {
-  fetchRows,
-  insertRow,
-  makeCode,
-  normalizeNationalId,
-  normalizePhone,
-  phoneKey,
-  randomDigits,
-  userRole,
-  type TrustScoreRow,
-  type UserRow,
-} from "@/lib/data";
+import { normalizeNationalId, normalizePhone, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
 
 export const SESSION_KEY = "inzutrust:session";
 
 export interface Session {
+  token: string;
+  expiresAt: string;
   userId: string;
   role: "tenant" | "owner";
   fullName: string;
@@ -33,6 +24,27 @@ export interface RegisterInput {
 
 export interface AuthResult {
   session: Session | null;
+  user?: UserRow | null;
+  score?: TrustScoreRow | null;
+  error: string | null;
+}
+
+export interface OtpRequestResult {
+  ok: boolean;
+  phone: string;
+  sandbox: boolean;
+  devCode?: string;
+  message: string;
+  expiresAt?: string;
+  error: string | null;
+}
+
+export interface RegisterOtpResult {
+  needsOtp: boolean;
+  phone: string;
+  sandbox: boolean;
+  devCode?: string;
+  message: string;
   error: string | null;
 }
 
@@ -42,8 +54,12 @@ export function readSession(): Session | null {
     const raw = window.localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Session>;
-    if (!parsed.userId || !parsed.role || !parsed.fullName || !parsed.phone) return null;
+    // Reject legacy unsigned localStorage sessions and expired tokens.
+    if (!parsed.token || !parsed.userId || !parsed.role || !parsed.fullName || !parsed.phone) return null;
+    if (parsed.expiresAt && new Date(parsed.expiresAt).getTime() < Date.now()) return null;
     return {
+      token: parsed.token,
+      expiresAt: parsed.expiresAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
       userId: parsed.userId,
       role: parsed.role === "owner" ? "owner" : "tenant",
       fullName: parsed.fullName,
@@ -65,8 +81,10 @@ export function writeSession(session: Session | null) {
   }
 }
 
-export function sessionFromUser(user: UserRow): Session {
+export function sessionFromUser(user: UserRow, token: string, expiresAt: string): Session {
   return {
+    token,
+    expiresAt,
     userId: user.id,
     role: userRole(user),
     fullName: user.full_name,
@@ -75,77 +93,107 @@ export function sessionFromUser(user: UserRow): Session {
   };
 }
 
-/** Looks up the caller's real record in Supabase users by +250 phone number. */
-export async function loginByPhone(phone: string): Promise<AuthResult> {
-  const key = phoneKey(phone);
-  if (!/^2507\d{8}$/.test(key)) {
-    return { session: null, error: "Enter a valid Rwandan phone number (+250 7XX XXX XXX)." };
+/** Authenticated fetch against INZUTRUST Next.js API routes (HMAC Bearer token). */
+export async function apiFetch<T = Record<string, unknown>>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const session = readSession();
+  const headers = new Headers(init.headers ?? {});
+  if (!headers.has("Content-Type") && init.body !== undefined) headers.set("Content-Type", "application/json");
+  if (session?.token) headers.set("Authorization", `Bearer ${session.token}`);
+
+  const res = await fetch(path, { ...init, headers, cache: init.cache ?? "no-store" });
+  const text = await res.text();
+  let body: Record<string, unknown> = {};
+  try {
+    body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    body = { error: text.slice(0, 200) || `Request failed (HTTP ${res.status})` };
   }
-  const { rows, error } = await fetchRows<UserRow>("users", { limit: 500 });
-  if (error) return { session: null, error };
-  const match = rows.find((row) => phoneKey(row.phone) === key);
-  if (!match) {
-    return {
-      session: null,
-      error: "No account found for this phone number. Register a new account to continue.",
-    };
+
+  if (!res.ok) {
+    const err = new Error(String(body.error ?? `Request failed (HTTP ${res.status})`)) as Error & { status?: number; payload?: Record<string, unknown> };
+    err.status = res.status;
+    err.payload = body;
+    throw err;
   }
-  const session = sessionFromUser(match);
-  writeSession(session);
-  return { session, error: null };
+  return body as T;
 }
 
-/** Registers a verified user in Supabase users + trust_scores with a baseline passport. */
-export async function registerAccount(input: RegisterInput): Promise<AuthResult> {
-  if (!input.full_name.trim()) return { session: null, error: "Full name is required." };
-  const phone = normalizePhone(input.phone);
-  if (!/^\+250 7\d{2} \d{3} \d{3}$/.test(phone)) {
-    return { session: null, error: "Enter a valid Rwandan phone number (+250 7XX XXX XXX)." };
+export async function requestLoginOtp(phone: string, purpose: "login" | "register" = "login"): Promise<OtpRequestResult> {
+  try {
+    const data = await apiFetch<{
+      phone: string;
+      sandbox: boolean;
+      devCode?: string;
+      message: string;
+      expiresAt: string;
+    }>("/api/auth/request-otp", {
+      method: "POST",
+      body: JSON.stringify({ phone: normalizePhone(phone) || phone, purpose }),
+    });
+    return {
+      ok: true,
+      phone: data.phone,
+      sandbox: data.sandbox,
+      devCode: data.devCode,
+      message: data.message,
+      expiresAt: data.expiresAt,
+      error: null,
+    };
+  } catch (e) {
+    return { ok: false, phone, sandbox: false, message: "", error: e instanceof Error ? e.message : "Could not send verification code." };
   }
-  const nationalId = normalizeNationalId(input.national_id);
-  if (!/^\d{16}$/.test(nationalId)) {
-    return { session: null, error: "National ID must contain exactly 16 digits." };
-  }
-  const tin = normalizeNationalId(input.tin_number ?? "");
-  if (tin && !/^\d{6,14}$/.test(tin)) {
-    return { session: null, error: "RDB TIN must contain 6 to 14 digits." };
-  }
-  if (!input.consent) {
-    return { session: null, error: "Law N° 058/2021 privacy consent is required." };
-  }
+}
 
-  const existing = await fetchRows<UserRow>("users", { limit: 500 });
-  if (existing.error) return { session: null, error: existing.error };
-  const key = phoneKey(phone);
-  if (existing.rows.some((row) => phoneKey(row.phone) === key)) {
-    return { session: null, error: "An account already exists for this phone number. Please log in." };
+export async function verifyLoginOtp(phone: string, code: string): Promise<AuthResult> {
+  try {
+    const data = await apiFetch<{
+      session: { token: string; expiresAt: string };
+      user: UserRow;
+      score: TrustScoreRow | null;
+    }>("/api/auth/verify-otp", {
+      method: "POST",
+      body: JSON.stringify({ phone, code }),
+    });
+    const session = sessionFromUser(data.user, data.session.token, data.session.expiresAt);
+    writeSession(session);
+    return { session, user: data.user, score: data.score, error: null };
+  } catch (e) {
+    return { session: null, error: e instanceof Error ? e.message : "Verification failed." };
   }
-  if (existing.rows.some((row) => normalizeNationalId(row.national_id) === nationalId)) {
-    return { session: null, error: "An account already exists for this National ID." };
+}
+
+/** Creates the account in Supabase (pending identity verification if no NIDA API) and issues an OTP. Never logs in before OTP. */
+export async function registerAccount(input: RegisterInput): Promise<RegisterOtpResult> {
+  try {
+    const data = await apiFetch<{
+      phone: string;
+      sandbox: boolean;
+      devCode?: string;
+      message: string;
+    }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        full_name: input.full_name.trim(),
+        phone: normalizePhone(input.phone),
+        national_id: normalizeNationalId(input.national_id),
+        tin_number: input.tin_number ? normalizeNationalId(input.tin_number) : undefined,
+        email: input.email?.trim() || undefined,
+        role: input.role,
+        consent: input.consent,
+      }),
+    });
+    return {
+      needsOtp: true,
+      phone: data.phone,
+      sandbox: data.sandbox,
+      devCode: data.devCode,
+      message: data.message,
+      error: null,
+    };
+  } catch (e) {
+    return { needsOtp: false, phone: input.phone, sandbox: false, message: "", error: e instanceof Error ? e.message : "Registration failed." };
   }
-
-  const ownerInviteCode = input.role === "owner" ? `OWN-RW-${randomDigits(4)}` : null;
-  const { row: user, error: userError } = await insertRow<UserRow>("users", {
-    full_name: input.full_name.trim(),
-    phone,
-    national_id: nationalId,
-    email: input.email?.trim() || null,
-    tin_number: tin || null,
-    kyc_status: "verified",
-    owner_invite_code: ownerInviteCode,
-  });
-  if (userError || !user) return { session: null, error: userError ?? "Could not create user." };
-
-  const { error: scoreError } = await insertRow<TrustScoreRow>("trust_scores", {
-    user_id: user.id,
-    total_score: 70,
-    tier: input.role === "owner" ? "Bronze — New Owner" : "Bronze — New Tenant",
-    passport_code: makeCode("INZ", 6),
-    updated_at: new Date().toISOString(),
-  });
-  if (scoreError) return { session: null, error: scoreError };
-
-  const session = sessionFromUser(user);
-  writeSession(session);
-  return { session, error: null };
 }

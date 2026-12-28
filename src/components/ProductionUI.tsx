@@ -39,13 +39,13 @@ export function LoadingState({ label }: { label: string }) {
   );
 }
 
-export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorBanner({ message, onRetry, title = "Notice" }: { message: string; onRetry?: () => void; title?: string }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-champagne/50 bg-gold-soft/60 px-4 py-3 text-sm text-champagne">
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
-          <p className="font-semibold">Supabase connection notice</p>
+          <p className="font-semibold">{title}</p>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{message}</p>
         </div>
       </div>

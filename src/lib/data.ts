@@ -10,6 +10,12 @@ export interface UserRow {
   tin_number: string | null;
   kyc_status: string | null;
   owner_invite_code: string | null;
+  role_default?: string | null;
+  can_switch_roles?: boolean | null;
+  consent_accepted_at?: string | null;
+  preferred_lang?: string | null;
+  theme_mode?: string | null;
+  text_size?: string | null;
   created_at: string;
 }
 
@@ -24,6 +30,7 @@ export interface TrustScoreRow {
 export interface PropertyRow {
   id: string;
   owner_id: string;
+  property_category: string;
   building_name: string;
   district: string;
   sector: string;
@@ -75,18 +82,21 @@ export interface PaymentRow {
   transaction_ref: string | null;
   billing_month: string | null;
   days_late: number | null;
+  rent_amount_paid_rwf?: number | null;
+  total_paid_rwf?: number | null;
   created_at: string;
 }
 
 export interface TenantInvitationRow {
   id: string;
   owner_id: string;
-  unit_id: string;
+  unit_id: string | null;
   owner_invite_code: string;
   invite_token: string;
   status: string;
   monthly_rent_rwf: number;
   tenant_phone: string;
+  tenant_full_name: string;
   tenant_national_id: string;
   created_at: string;
 }
@@ -94,6 +104,8 @@ export interface TenantInvitationRow {
 export interface PassportCheckRow {
   id: string;
   tenant_id: string;
+  requester_owner_id?: string | null;
+  verdict_tier?: string | null;
   screening_fee_rwf: number;
   created_at: string;
 }
@@ -109,14 +121,20 @@ export interface FinancialInstitutionRow {
 export interface BankIntegrityCheckRow {
   id: string;
   tenant_id: string;
-  institution_id: string;
+  institution_id: string | null;
   integrity_score: number;
+  verification_ref?: string | null;
+  integrity_verdict?: string | null;
+  loan_amount_requested_rwf?: number | null;
+  verified_monthly_rent_rwf?: number | null;
+  consecutive_on_time_months?: number | null;
   created_at: string;
 }
 
 export interface SupportTicketRow {
   id: string;
-  user_id: string;
+  user_id: string | null;
+  ticket_code: string;
   status: string;
   subject: string;
   category: string;
@@ -251,8 +269,45 @@ export function initialsOf(name: string): string {
     .join("");
 }
 
-export function userRole(user: Pick<UserRow, "owner_invite_code">): "owner" | "tenant" {
-  return user.owner_invite_code ? "owner" : "tenant";
+export function userRole(user: Pick<UserRow, "owner_invite_code"> & Partial<Pick<UserRow, "role_default">>): "owner" | "tenant" {
+  return user.owner_invite_code || user.role_default === "owner" ? "owner" : "tenant";
+}
+
+/** Live DB constraint: payments.status is one of unpaid | partial | paid_late | paid_on_time. */
+export function isPaymentVerified(payment: Pick<PaymentRow, "status"> | null | undefined): boolean {
+  if (!payment) return false;
+  return payment.status === "paid_on_time" || payment.status === "paid_late" || payment.status === "verified";
+}
+
+export function paymentMethodToDb(method: string): "mtn_momo" | "airtel_money" | "bank" {
+  if (method === "airtel" || method === "airtel_money") return "airtel_money";
+  if (method === "bank" || method === "bank_transfer") return "bank";
+  return "mtn_momo";
+}
+
+export function paymentMethodLabel(method: string): string {
+  const db = paymentMethodToDb(method);
+  if (db === "airtel_money") return "Airtel Money";
+  if (db === "bank") return "Bank Transfer";
+  return "MTN Mobile Money";
+}
+
+/** DB stores lowercase bronze | silver | gold; render human labels consistently. */
+export function tierLabel(tier: string | null | undefined, isOwner = false): string {
+  const key = (tier ?? "").toLowerCase();
+  const roleWord = isOwner ? "Owner" : "Tenant";
+  if (key.startsWith("gold")) return `Gold · Trusted ${roleWord}`;
+  if (key.startsWith("silver")) return `Silver · Reliable ${roleWord}`;
+  return key.includes("risk") ? "Bronze · Building Trust" : `Bronze · ${isOwner ? "Verified Owner" : "New Tenant"}`;
+}
+
+export const VALID_HELP_CATEGORIES = ["payment_issue", "score_dispute", "bug"] as const;
+export type HelpCategory = (typeof VALID_HELP_CATEGORIES)[number];
+
+export function helpCategoryForReason(reason: string): HelpCategory {
+  if (reason.includes("score") || reason.includes("dispute")) return "score_dispute";
+  if (reason.toLowerCase().includes("technical") || reason.toLowerCase().includes("bug") || reason.toLowerCase().includes("app")) return "bug";
+  return "payment_issue";
 }
 
 export function currentBillingMonth(date = new Date()): string {

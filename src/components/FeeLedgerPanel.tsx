@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
 import { buildFeeLedger, recordFeeStatement } from "@/lib/fee-ledger";
@@ -15,33 +15,38 @@ export function FeeLedgerPanel({
   scope?: { tenant_id?: string; owner_lease_ids?: string[] };
   scopeLabel: string;
 }) {
-  const { t, activeUser } = useAppContext();
+  const { t } = useAppContext();
   const [ledger, setLedger] = useState<Awaited<ReturnType<typeof buildFeeLedger>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const tenantScope = scope?.tenant_id ?? "";
 
   const load = async () => {
     setBusy(true);
-    const result = await buildFeeLedger(scope);
+    const result = await buildFeeLedger(tenantScope ? { tenant_id: tenantScope } : undefined);
     setLedger(result);
     setBusy(false);
   };
 
+  useEffect(() => {
+    let active = true;
+    void buildFeeLedger(tenantScope ? { tenant_id: tenantScope } : undefined).then((result) => {
+      if (active) setLedger(result);
+    });
+    return () => { active = false; };
+  }, [tenantScope]);
+
   const exportStatement = async () => {
     if (!ledger || !ledger.items.length) return;
     setBusy(true);
-    const { code, error } = await recordFeeStatement(
-      activeUser?.id ?? "public",
-      scopeLabel,
-      ledger.items,
-    );
+    const { code, error } = await recordFeeStatement("self", scopeLabel, ledger.items);
     setBusy(false);
-    if (error) {
-      setNotice(error);
+    if (error || !code) {
+      setNotice(error ?? "Could not issue statement.");
       return;
     }
-    await downloadFeeStatementPdf(code, ledger.items, scopeLabel);
-    setNotice(code);
+    await downloadFeeStatementPdf(code, ledger.items, scopeLabel, window.location.origin);
+    setNotice(`Fee statement ${code} issued — QR verification live.`);
   };
 
   return (
@@ -49,10 +54,10 @@ export function FeeLedgerPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-emerald-trust">
-            LIVE PLATFORM REVENUE
+            VERIFIED PLATFORM FEES (SEPARATE FROM RENT)
           </p>
           <h2 className="mt-1 font-display text-lg font-bold text-ink">{t("ledger.title")}</h2>
-          <p className="mt-1 text-xs text-ink-muted">{t("ledger.subtitle")}</p>
+          <p className="mt-1 text-xs text-ink-muted">{t("ledger.subtitle")} Only verified payments generate rent verification fees.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -74,7 +79,7 @@ export function FeeLedgerPanel({
         </div>
       </div>
 
-      {notice && <p className="mt-3 text-xs text-ink-muted">{notice}</p>}
+      {notice && <p className="mt-3 text-xs text-emerald-trust">{notice}</p>}
       {ledger?.error && <div className="mt-4"><ErrorBanner message={ledger.error} /></div>}
 
       {!ledger ? (
@@ -106,7 +111,7 @@ export function FeeLedgerPanel({
                 <tr className="border-b border-line text-[0.65rem] uppercase tracking-wider text-ink-muted">
                   <th className="py-2 pr-3">{t("ledger.date")}</th>
                   <th className="py-2 pr-3">{t("ledger.reference")}</th>
-                  <th className="py-2 pr-3">{t("common.synced")}</th>
+                  <th className="py-2 pr-3">Fee type</th>
                   <th className="py-2 text-right">{t("ledger.amount")}</th>
                 </tr>
               </thead>

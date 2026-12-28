@@ -13,13 +13,19 @@ import { getDefaultHref } from "@/lib/navigation";
 export function KycFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t, theme, toggleTheme, login, register, error: contextError } = useAppContext();
+  const { t, theme, toggleTheme, requestOtp, verifyOtp, register } = useAppContext();
   const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
   const initialRole = searchParams.get("role") === "owner" ? "owner" : "tenant";
+  const rawNext = searchParams.get("next") ?? "";
+  const safeNext = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [step, setStep] = useState<"details" | "otp">("details");
   const [role, setRole] = useState<"tenant" | "owner">(initialRole);
   const [phone, setPhone] = useState("");
+  const [otpPhone, setOtpPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [sandboxInfo, setSandboxInfo] = useState<{ sandbox: boolean; devCode?: string; message: string } | null>(null);
   const [fullName, setFullName] = useState("");
   const [nationalId, setNationalId] = useState("");
   const [tin, setTin] = useState("");
@@ -29,21 +35,41 @@ export function KycFlow() {
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const finishLogin = async (targetPhone: string, code: string) => {
+    const res = await verifyOtp(targetPhone, code);
+    if (res.error || !res.role) {
+      setFormError(res.error ?? "Verification failed.");
+      return;
+    }
+    setSuccess("Phone verified. Opening your dashboard…");
+    router.push(safeNext ?? getDefaultHref(res.role));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setFormError(null);
     setSuccess(null);
-    if (mode === "login") {
-      const err = await login(phone);
+
+    if (step === "otp") {
+      await finishLogin(otpPhone || phone, otp);
       setBusy(false);
-      if (err) { setFormError(err); return; }
-      const target = role === "owner" ? "/owner" : "/tenant";
-      router.push(target);
       return;
     }
 
-    const err = await register({
+    if (mode === "login") {
+      const res = await requestOtp(phone);
+      setBusy(false);
+      if (res.error) { setFormError(res.error); return; }
+      const normalizedPhone = res.phone || phone;
+      setOtpPhone(normalizedPhone);
+      setOtp(res.devCode ?? "");
+      setSandboxInfo({ sandbox: Boolean(res.sandbox), devCode: res.devCode, message: res.message ?? "" });
+      setStep("otp");
+      return;
+    }
+
+    const res = await register({
       full_name: fullName,
       phone,
       national_id: nationalId,
@@ -53,13 +79,29 @@ export function KycFlow() {
       consent,
     });
     setBusy(false);
-    if (err) { setFormError(err); return; }
-    setSuccess(role === "owner" ? t("auth.ownerCreated") : t("auth.tenantCreated"));
-    router.push(getDefaultHref(role));
+    if (res.error) { setFormError(res.error); return; }
+    setOtpPhone(res.phone || phone);
+    setOtp(res.devCode ?? "");
+    setSandboxInfo({ sandbox: Boolean(res.sandbox), devCode: res.devCode, message: res.message ?? "" });
+    setSuccess(res.message || "Account created. Verify your phone to sign in.");
+    setStep("otp");
+  };
+
+  const resendCode = async () => {
+    setBusy(true);
+    setFormError(null);
+    const res = await requestOtp(otpPhone || phone);
+    setBusy(false);
+    if (res.error) { setFormError(res.error); return; }
+    setOtp(res.devCode ?? "");
+    setSandboxInfo({ sandbox: Boolean(res.sandbox), devCode: res.devCode, message: res.message ?? "" });
   };
 
   const switchMode = (next: "login" | "register") => {
     setMode(next);
+    setStep("details");
+    setOtp("");
+    setSandboxInfo(null);
     setFormError(null);
     setSuccess(null);
   };
@@ -101,10 +143,14 @@ export function KycFlow() {
           {t("gateway.eyebrow")}
         </span>
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">
-          {mode === "login" ? t("auth.login") : t("auth.register")}
+          {step === "otp" ? "Verify your phone number" : mode === "login" ? t("auth.login") : t("auth.register")}
         </h1>
         <p className="mt-2 text-sm text-ink-muted">
-          {mode === "login" ? t("auth.loginHint") : t("auth.registerHint")}
+          {step === "otp"
+            ? `Enter the 6-digit SMS verification code sent to ${otpPhone}. Codes expire in 10 minutes.`
+            : mode === "login"
+              ? "Secure sign-in with a one-time 6-digit verification code (OTP) sent to your registered Rwandan phone number."
+              : t("auth.registerHint")}
         </p>
 
         <div className="mt-6 flex gap-2 rounded-xl border border-line bg-surface-muted/60 p-1.5">
@@ -129,103 +175,155 @@ export function KycFlow() {
         </div>
 
         <form onSubmit={(e) => void submit(e)} className="executive-card mt-5 space-y-4 p-6 sm:p-8">
-          <div>
-            <span className={labelClass}>{t("auth.role")}</span>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(["tenant", "owner"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setRole(option)}
-                  className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${
-                    role === option
-                      ? "border-emerald-trust bg-accent-soft/60 text-emerald-trust"
-                      : "border-line bg-surface text-ink-muted"
-                  }`}
-                >
-                  {option === "tenant" ? t("gateway.tenantTitle") : t("gateway.ownerTitle")}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="auth-phone" className={labelClass}>{t("auth.phone")}</label>
-            <input
-              id="auth-phone"
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder={t("auth.phonePlaceholder")}
-              className={inputClass}
-            />
-          </div>
-
-          {mode === "register" && (
+          {step === "otp" ? (
             <>
+              {sandboxInfo?.sandbox && (
+                <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                  <p className="font-bold uppercase tracking-wider">Sandbox OTP mode — SMS gateway not configured</p>
+                  <p className="mt-1.5">{sandboxInfo.message}</p>
+                  {sandboxInfo.devCode && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <span className="rounded-lg bg-surface px-3 py-2 font-mono text-xl font-bold tracking-[0.3em] text-ink ring-1 ring-amber-500/40">
+                        {sandboxInfo.devCode}
+                      </span>
+                      <span className="text-[0.7rem] text-ink-muted">Pre-filled below for your demo. Configure AT_*/TWILIO_* env keys to send real SMS.</span>
+                    </div>
+                  )}
+                </div>
+              )}
               <div>
-                <label htmlFor="auth-name" className={labelClass}>{t("auth.fullName")}</label>
+                <label htmlFor="auth-otp" className={labelClass}>6-digit verification code</label>
                 <input
-                  id="auth-name"
+                  id="auth-otp"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className={inputClass}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  className={`${inputClass} text-center font-mono text-2xl tracking-[0.4em]`}
                 />
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="auth-national" className={labelClass}>{t("auth.nationalId")}</label>
-                  <input
-                    id="auth-national"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={16}
-                    required
-                    value={nationalId}
-                    onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ""))}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="auth-tin" className={labelClass}>{t("auth.tin")}</label>
-                  <input
-                    id="auth-tin"
-                    type="text"
-                    inputMode="numeric"
-                    value={tin}
-                    onChange={(e) => setTin(e.target.value.replace(/\D/g, ""))}
-                    className={inputClass}
-                  />
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => { setStep("details"); setOtp(""); setFormError(null); setSuccess(null); }}
+                  className="font-semibold text-ink-muted underline"
+                >
+                  ← Change phone number
+                </button>
+                <button type="button" disabled={busy} onClick={() => void resendCode()} className="font-semibold text-emerald-trust underline">
+                  Resend code
+                </button>
               </div>
+            </>
+          ) : (
+            <>
+              {mode === "register" && (
+                <div>
+                  <span className={labelClass}>{t("auth.role")}</span>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(["tenant", "owner"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => setRole(option)}
+                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${
+                          role === option
+                            ? "border-emerald-trust bg-accent-soft/60 text-emerald-trust"
+                            : "border-line bg-surface text-ink-muted"
+                        }`}
+                      >
+                        {option === "tenant" ? t("gateway.tenantTitle") : t("gateway.ownerTitle")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
-                <label htmlFor="auth-email" className={labelClass}>{t("auth.email")}</label>
+                <label htmlFor="auth-phone" className={labelClass}>{t("auth.phone")}</label>
                 <input
-                  id="auth-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  id="auth-phone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={t("auth.phonePlaceholder")}
                   className={inputClass}
                 />
+                <p className="mt-1 text-[0.7rem] text-ink-muted">Demo owner account: +250 788 900 909 (Patrick Niyonzima). Use OTP login to access the live dashboard.</p>
               </div>
-              <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-muted/50 p-3.5 text-xs leading-relaxed text-ink-muted">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#0D9488]"
-                />
-                <span>{t("auth.consent")}</span>
-              </label>
+
+              {mode === "register" && (
+                <>
+                  <div>
+                    <label htmlFor="auth-name" className={labelClass}>{t("auth.fullName")}</label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="auth-national" className={labelClass}>{t("auth.nationalId")}</label>
+                      <input
+                        id="auth-national"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={16}
+                        required
+                        value={nationalId}
+                        onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ""))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="auth-tin" className={labelClass}>{t("auth.tin")}</label>
+                      <input
+                        id="auth-tin"
+                        type="text"
+                        inputMode="numeric"
+                        value={tin}
+                        onChange={(e) => setTin(e.target.value.replace(/\D/g, ""))}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="auth-email" className={labelClass}>{t("auth.email")}</label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-muted/50 p-3.5 text-xs leading-relaxed text-ink-muted">
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => setConsent(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0D9488]"
+                    />
+                    <span>{t("auth.consent")}</span>
+                  </label>
+                </>
+              )}
             </>
           )}
 
-          {(formError || contextError) && (
+          {formError && (
             <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-400">
-              {formError ?? contextError}
+              {formError}
             </p>
           )}
           {success && (
@@ -240,16 +338,24 @@ export function KycFlow() {
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-trust px-4 py-3 text-sm font-semibold text-white hover:bg-[#0B7F75] disabled:opacity-60"
           >
             <Lock className="h-4 w-4" />
-            {busy ? t("common.loading") : mode === "login" ? t("auth.loginCta") : t("auth.registerCta")}
+            {busy
+              ? t("common.loading")
+              : step === "otp"
+                ? "Verify code & sign in"
+                : mode === "login"
+                  ? "Send verification code"
+                  : t("auth.registerCta")}
             <ArrowRight className="h-4 w-4" />
           </button>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-            <button type="button" onClick={() => switchMode(mode === "login" ? "register" : "login")} className="font-semibold text-emerald-trust underline">
-              {mode === "login" ? t("auth.noAccount") : t("auth.hasAccount")}
-            </button>
-            <Link href="/bank" className="font-semibold text-champagne underline">
-              {t("nav.verifyApplicant")} →
+            {step !== "otp" ? (
+              <button type="button" onClick={() => switchMode(mode === "login" ? "register" : "login")} className="font-semibold text-emerald-trust underline">
+                {mode === "login" ? t("auth.noAccount") : t("auth.hasAccount")}
+              </button>
+            ) : <span />}
+            <Link href="/verify" className="font-semibold text-champagne underline">
+              Verify a receipt / Trust Code →
             </Link>
           </div>
         </form>

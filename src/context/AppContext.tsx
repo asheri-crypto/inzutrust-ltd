@@ -10,18 +10,16 @@ import {
   type ReactNode,
 } from "react";
 import {
-  describeSupabaseError,
-  isSupabaseConfigured,
-} from "@/lib/supabase";
-import { fetchRows, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
-import {
-  loginByPhone,
+  apiFetch,
   readSession,
   registerAccount,
+  requestLoginOtp,
+  verifyLoginOtp,
   writeSession,
   type RegisterInput,
   type Session,
 } from "@/lib/auth";
+import { userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
 import { DEFAULT_LANGUAGE, translate, type Language, type TranslationKey } from "@/lib/i18n";
 
 type Theme = "light" | "dark";
@@ -45,8 +43,9 @@ interface AppContextValue {
   activeScore: TrustScoreRow | null;
   session: Session | null;
   role: "tenant" | "owner" | "bank";
-  login: (phone: string) => Promise<string | null>;
-  register: (input: RegisterInput) => Promise<string | null>;
+  requestOtp: (phone: string) => Promise<{ error: string | null; sandbox?: boolean; devCode?: string; message?: string; phone?: string }>;
+  verifyOtp: (phone: string, code: string) => Promise<{ error: string | null; role?: "tenant" | "owner"; user?: UserRow | null }>;
+  register: (input: RegisterInput) => Promise<{ error: string | null; needsOtp?: boolean; sandbox?: boolean; devCode?: string; message?: string; phone?: string }>;
   logout: () => void;
   refresh: () => void;
   dataSource: DataSource;
@@ -61,7 +60,6 @@ const STORAGE = {
   theme: "inzutrust:theme",
   textSize: "inzutrust:textSize",
   dataSaver: "inzutrust:dataSaver",
-  kycVerified: "inzutrust:kycVerified",
 } as const;
 
 const HTML_LANG: Record<Language, string> = {
@@ -95,15 +93,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [textSize, setTextSizeState] = useState<TextSize>("normal");
   const [dataSaver, setDataSaverState] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [scores, setScores] = useState<TrustScoreRow[]>([]);
+  const [activeUser, setActiveUser] = useState<UserRow | null>(null);
+  const [activeScore, setActiveScore] = useState<TrustScoreRow | null>(null);
   const [dataSource, setDataSource] = useState<DataSource>("supabase");
   const [error, setError] = useState<string | null>(null);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const [kycVerified, setKycVerifiedState] = useState(false);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
 
-  // Restore preferences and session after hydration without SSR mismatch.
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
@@ -118,8 +115,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setTextSizeState(storedTextSize);
       }
       if (readStored(STORAGE.dataSaver) === "on") setDataSaverState(true);
-      if (readStored(STORAGE.kycVerified) === "true") setKycVerifiedState(true);
-      setSession(readSession());
     });
     return () => {
       active = false;
@@ -134,30 +129,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.lang = HTML_LANG[language];
   }, [theme, textSize, dataSaver, language]);
 
-  // Load exclusively from live Supabase tables. No local mock fallback.
+  // Restore & revalidate the HMAC session against the server (never trusts unsigned localStorage).
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      if (!isSupabaseConfigured) {
+      const stored = readSession();
+      if (!stored) {
         if (!cancelled) {
-          setError(describeSupabaseError(null));
-          setDataSource("error");
+          setSession(null);
+          setActiveUser(null);
+          setActiveScore(null);
           setIsLoadingUsers(false);
         }
         return;
       }
       setIsLoadingUsers(true);
-      const [userResult, scoreResult] = await Promise.all([
-        fetchRows<UserRow>("users", { limit: 500 }),
-        fetchRows<TrustScoreRow>("trust_scores", { limit: 500 }),
-      ]);
-      if (cancelled) return;
-      const firstError = userResult.error ?? scoreResult.error;
-      setUsers(userResult.rows);
-      setScores(scoreResult.rows);
-      setError(firstError);
-      setDataSource(firstError ? "error" : "supabase");
-      setIsLoadingUsers(false);
+      try {
+        const res = await apiFetch<{ user: UserRow; score: TrustScoreRow | null; role: "owner" | "tenant" }>("/api/auth/me");
+        if (cancelled) return;
+        setActiveUser(res.user);
+        setActiveScore(res.score);
+        setSession(stored);
+        setKycVerifiedState(true);
+        setDataSource("supabase");
+        setError(null);
+      } catch (e) {
+        if (cancelled) return;
+        const status = (e as { status?: number })?.status;
+        if (status === 401 || status === 403) {
+          writeSession(null);
+          setSession(null);
+          setActiveUser(null);
+          setActiveScore(null);
+        } else {
+          // Network hiccup: keep active token session so refresh can retry.
+          setSession(stored);
+          setError(e instanceof Error ? e.message : "Session refresh failed");
+        }
+      } finally {
+        if (!cancelled) setIsLoadingUsers(false);
+      }
     };
     void load();
     return () => {
@@ -167,43 +178,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => setRefreshEpoch((n) => n + 1), []);
 
-  const login = useCallback(async (phone: string) => {
-    const result = await loginByPhone(phone);
-    if (result.error) return result.error;
-    setSession(result.session);
-    setRefreshEpoch((n) => n + 1);
+  const requestOtp = useCallback(async (phone: string) => {
+    const res = await requestLoginOtp(phone, "login");
+    if (res.error) return { error: res.error };
+    return { error: null, sandbox: res.sandbox, devCode: res.devCode, message: res.message, phone: res.phone };
+  }, []);
+
+  const verifyOtp = useCallback(async (phone: string, code: string) => {
+    const res = await verifyLoginOtp(phone, code);
+    if (res.error || !res.session) return { error: res.error ?? "Verification failed." };
+    setSession(res.session);
+    setActiveUser(res.user ?? null);
+    setActiveScore(res.score ?? null);
     setKycVerifiedState(true);
-    return null;
+    setRefreshEpoch((n) => n + 1);
+    return { error: null, role: res.session.role, user: res.user ?? null };
   }, []);
 
   const register = useCallback(async (input: RegisterInput) => {
     const result = await registerAccount(input);
-    if (result.error) return result.error;
-    setSession(result.session);
-    setRefreshEpoch((n) => n + 1);
-    setKycVerifiedState(true);
-    return null;
+    if (result.error) return { error: result.error };
+    return {
+      error: null,
+      needsOtp: result.needsOtp,
+      sandbox: result.sandbox,
+      devCode: result.devCode,
+      message: result.message,
+      phone: result.phone,
+    };
   }, []);
 
   const logout = useCallback(() => {
     writeSession(null);
     setSession(null);
+    setActiveUser(null);
+    setActiveScore(null);
     setKycVerifiedState(false);
-    try {
-      window.localStorage.removeItem(STORAGE.kycVerified);
-    } catch {
-      // ignore
-    }
   }, []);
 
-  const activeUser = useMemo(
-    () => (session ? users.find((u) => u.id === session.userId) ?? null : null),
-    [session, users],
-  );
-  const activeScore = useMemo(
-    () => (activeUser ? scores.find((s) => s.user_id === activeUser.id) ?? null : null),
-    [activeUser, scores],
-  );
+  // Scoped self-only arrays retained for backwards compatibility; pages must never treat these as all users.
+  const users = useMemo(() => (activeUser ? [activeUser] : []), [activeUser]);
+  const scores = useMemo(() => (activeScore ? [activeScore] : []), [activeScore]);
 
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next);
@@ -230,7 +245,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const setKycVerified = useCallback((verified: boolean) => {
     setKycVerifiedState(verified);
-    writeStored(STORAGE.kycVerified, verified ? "true" : "false");
   }, []);
 
   const role = activeUser ? userRole(activeUser) : session?.role ?? "tenant";
@@ -254,7 +268,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeScore,
       session,
       role,
-      login,
+      requestOtp,
+      verifyOtp,
       register,
       logout,
       refresh,
@@ -267,7 +282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       language, setLanguage, t, theme, setTheme, toggleTheme, textSize, setTextSize,
       dataSaver, setDataSaver, users, scores, activeUser, activeScore, session, role,
-      login, register, logout, refresh, dataSource, error, isLoadingUsers, kycVerified, setKycVerified,
+      requestOtp, verifyOtp, register, logout, refresh, dataSource, error, isLoadingUsers, kycVerified, setKycVerified,
     ],
   );
 

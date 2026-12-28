@@ -8,17 +8,26 @@ import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
 import { BellIcon, ConsentKeyIcon, VerifiedSealIcon } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
+import { apiFetch, readSession } from "@/lib/auth";
+import { userRole } from "@/lib/data";
 import { LANGUAGES } from "@/lib/i18n";
-import { getNavForRole, type NavItem } from "@/lib/navigation";
-import { fetchRows, userRole, type PaymentRow } from "@/lib/data";
-import type { Role } from "@/lib/navigation";
+import { getDefaultHref, getNavForRole, type NavItem } from "@/lib/navigation";
 
 interface AppShellProps {
   children: ReactNode;
 }
 
 function isActive(pathname: string, item: NavItem) {
-  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return pathname === item.href || (item.href !== "/tenant" && item.href !== "/owner" && pathname.startsWith(`${item.href}/`)) || ((item.href === "/tenant" || item.href === "/owner") && pathname.startsWith(`${item.href}/`));
+}
+
+interface BellNotification {
+  id: string;
+  title: string;
+  body: string;
+  status: string;
+  href?: string;
+  created_at: string;
 }
 
 export function AppShell({ children }: AppShellProps) {
@@ -29,55 +38,68 @@ export function AppShell({ children }: AppShellProps) {
     isLoadingUsers, logout,
   } = useAppContext();
 
-  const effectiveRole: Role = pathname.startsWith("/tenant")
-    ? "tenant"
-    : pathname.startsWith("/owner") ||
-        pathname.startsWith("/lease-screening") ||
-        pathname.startsWith("/checklist")
-      ? "owner"
-      : pathname.startsWith("/bank")
-        ? "bank"
-        : role;
+  const effectiveRole = role === "owner" ? "owner" : "tenant";
   const nav = getNavForRole(effectiveRole);
   const [bellOpen, setBellOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
-  const [alerts, setAlerts] = useState<string[]>([]);
+  const [alerts, setAlerts] = useState<BellNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void fetchRows<PaymentRow>("payments", { limit: 200 }).then(({ rows }) => {
-      if (!active) return;
-      const late = rows.filter((p) => (p.days_late ?? 0) > 0 || p.status === "overdue");
-      setAlerts(late.slice(0, 3).map((p) => `${p.receipt_code} · ${p.days_late ?? 0} days late`));
-    });
+    if (!activeUser) {
+      return;
+    }
+    void apiFetch<{ notifications: BellNotification[]; unreadCount: number }>("/api/notifications")
+      .then((res) => {
+        if (!active) return;
+        setAlerts(res.notifications.slice(0, 4));
+        setUnreadCount(res.unreadCount);
+      })
+      .catch(() => {
+        if (active) {
+          setAlerts([]);
+          setUnreadCount(0);
+        }
+      });
     return () => { active = false; };
-  }, [pathname]);
+  }, [pathname, activeUser]);
 
   useEffect(() => {
-    if (!activeUser && !isLoadingUsers && !pathname.startsWith("/bank")) {
-      router.replace("/kyc?mode=login");
+    if (isLoadingUsers) return;
+    if (!activeUser) {
+      const hasToken = Boolean(readSession());
+      if (!hasToken) {
+        router.replace(`/kyc?mode=login&next=${encodeURIComponent(pathname)}`);
+      }
+      return;
     }
-  }, [activeUser, isLoadingUsers, pathname, router]);
+    // Role-based access control on routes (server APIs enforce the same rules).
+    if (effectiveRole === "tenant" && (pathname.startsWith("/owner") || pathname.startsWith("/lease-screening") || pathname.startsWith("/bank"))) {
+      router.replace(getDefaultHref("tenant"));
+    } else if (effectiveRole === "owner" && pathname.startsWith("/tenant")) {
+      router.replace(getDefaultHref("owner"));
+    }
+  }, [activeUser, effectiveRole, isLoadingUsers, pathname, router]);
+
+  const toggleBell = () => {
+    const next = !bellOpen;
+    setBellOpen(next);
+    setLangOpen(false);
+    if (next && unreadCount > 0 && activeUser) {
+      void apiFetch("/api/notifications", { method: "POST", body: JSON.stringify({}) })
+        .then(() => setUnreadCount(0))
+        .catch(() => undefined);
+    }
+  };
 
   const shellUser = activeUser;
 
   if (!shellUser) {
-    if (pathname.startsWith("/bank")) {
+    if (isLoadingUsers || readSession()) {
       return (
-        <div className="flex min-h-screen flex-col bg-canvas text-ink">
-          <header className="border-b border-line bg-surface">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
-              <Link href="/" aria-label="INZUTRUST LTD home"><InzuTrustLogo size="sm" /></Link>
-              <div className="flex items-center gap-3">
-                <LanguagePills compact />
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1.5 font-mono text-[0.62rem] text-ink-muted">
-                  <Database className="h-3 w-3 text-emerald-trust" />
-                  {dataSource === "supabase" ? t("common.online") : t("common.offline")}
-                </span>
-              </div>
-            </div>
-          </header>
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">{children}</main>
+        <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
+          <p className="text-sm font-semibold text-ink-muted">Verifying your secure session…</p>
         </div>
       );
     }
@@ -104,7 +126,9 @@ export function AppShell({ children }: AppShellProps) {
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
   const roleBadge = userRole(shellUser) === "tenant" ? "Tenant" : "Property Owner";
-  const scoreLabel = activeScore ? `${activeScore.total_score}/1000 · ${activeScore.tier}` : roleBadge;
+  const scoreLabel = activeScore
+    ? `${Math.round(Number(activeScore.total_score))}/100 · ${(activeScore.tier || "bronze").charAt(0).toUpperCase() + (activeScore.tier || "bronze").slice(1)}`
+    : roleBadge;
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
@@ -149,6 +173,13 @@ export function AppShell({ children }: AppShellProps) {
               </Link>
             );
           })}
+          <Link
+            href="/verify"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5 hover:text-white"
+          >
+            <VerifiedSealIcon size={16} />
+            Public QR Verification
+          </Link>
         </nav>
 
         <div className="border-t border-white/10 px-4 py-4">
@@ -203,13 +234,13 @@ export function AppShell({ children }: AppShellProps) {
             </button>
             <button
               type="button"
-              onClick={() => { setBellOpen((v) => !v); setLangOpen(false); }}
+              onClick={toggleBell}
               aria-label={t("shell.notifications")}
               aria-expanded={bellOpen}
               className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-canvas text-ink"
             >
               <BellIcon size={18} />
-              {alerts.length > 0 && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-champagne" />}
+              {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500 ring-1 ring-surface" />}
             </button>
             <button
               type="button"
@@ -242,9 +273,15 @@ export function AppShell({ children }: AppShellProps) {
               </div>
               {alerts.length ? (
                 alerts.map((a) => (
-                  <p key={a} className="mb-1.5 rounded-lg border border-champagne/40 bg-gold-soft/50 p-2.5 text-xs text-ink">
-                    {a}
-                  </p>
+                  <Link
+                    key={a.id}
+                    href={a.href || "/notifications"}
+                    onClick={() => setBellOpen(false)}
+                    className="mb-1.5 block rounded-lg border border-line bg-surface-muted/60 p-2.5 text-xs hover:border-emerald-trust/40"
+                  >
+                    <p className="font-semibold text-ink">{a.title}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[0.7rem] text-ink-muted">{a.body}</p>
+                  </Link>
                 ))
               ) : (
                 <p className="rounded-lg bg-surface-muted p-2.5 text-xs text-ink-muted">{t("empty.alerts")}</p>
@@ -292,12 +329,12 @@ export function AppShell({ children }: AppShellProps) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg px-1 py-1 text-center ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1 text-center ${
                 active ? "text-emerald-trust" : "text-ink-muted"
               }`}
             >
-              <Icon size={20} />
-              <span className="w-full truncate text-[0.6rem] font-semibold leading-tight">
+              <Icon size={19} />
+              <span className="w-full truncate text-[0.55rem] font-semibold leading-tight">
                 {t(item.labelKey).split(" & ")[0]}
               </span>
             </Link>

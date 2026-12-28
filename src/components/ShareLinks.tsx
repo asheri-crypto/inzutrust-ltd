@@ -14,11 +14,14 @@ export function ShareLinks({
   url?: string;
 }) {
   const { t } = useAppContext();
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const fallbackUrl = kind === "invite" ? `${origin}/kyc?mode=register` : `${origin}/verify/${encodeURIComponent(code)}`;
+  const shareUrl = url ?? fallbackUrl;
   const templateKey: TranslationKey =
     kind === "invite" ? "share.inviteMessage" : "share.consentMessage";
   const message = t(templateKey)
     .replace("{code}", code)
-    .replace("{url}", url ?? `https://inzutrust.rw/invite/${code}`);
+    .replace("{url}", shareUrl);
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(message)}`;
   const smsHref = `sms:?body=${encodeURIComponent(message)}`;
 
