@@ -9,27 +9,24 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { DemoControlBar } from "@/components/DemoControlBar";
-import { DEFAULT_DEMO_USER_ID, DEMO_USERS, mergeRemoteUsers, type DemoUser, type Role } from "@/lib/demo-data";
-import { getScoreOverride, getScoreOverrides, setScoreOverride } from "@/lib/store";
 import {
-  DEFAULT_LANGUAGE,
-  translate,
-  type Language,
-  type TranslationKey,
-} from "@/lib/i18n";
-import {
-  getSupabase,
+  describeSupabaseError,
   isSupabaseConfigured,
-  isSupabaseDegraded,
-  isSupabasePermissionError,
-  markSupabaseDegraded,
-  resetSupabaseDegraded,
 } from "@/lib/supabase";
+import { fetchRows, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
+import {
+  loginByPhone,
+  readSession,
+  registerAccount,
+  writeSession,
+  type RegisterInput,
+  type Session,
+} from "@/lib/auth";
+import { DEFAULT_LANGUAGE, translate, type Language, type TranslationKey } from "@/lib/i18n";
 
 type Theme = "light" | "dark";
 type TextSize = "normal" | "large" | "extraLarge";
-type DataSource = "supabase" | "local";
+type DataSource = "supabase" | "error";
 
 interface AppContextValue {
   language: Language;
@@ -42,20 +39,21 @@ interface AppContextValue {
   setTextSize: (size: TextSize) => void;
   dataSaver: boolean;
   setDataSaver: (enabled: boolean) => void;
-  users: DemoUser[];
-  activeUser: DemoUser;
-  tenantUser: DemoUser;
-  setActiveUserId: (id: string) => void;
-  applyScoreDelta: (id: string, delta: number) => number;
-  role: Role;
+  users: UserRow[];
+  scores: TrustScoreRow[];
+  activeUser: UserRow | null;
+  activeScore: TrustScoreRow | null;
+  session: Session | null;
+  role: "tenant" | "owner" | "bank";
+  login: (phone: string) => Promise<string | null>;
+  register: (input: RegisterInput) => Promise<string | null>;
+  logout: () => void;
+  refresh: () => void;
   dataSource: DataSource;
-  supabaseDegraded: boolean;
-  retrySupabase: () => void;
+  error: string | null;
   isLoadingUsers: boolean;
   kycVerified: boolean;
   setKycVerified: (verified: boolean) => void;
-  switcherOpen: boolean;
-  setSwitcherOpen: (open: boolean) => void;
 }
 
 const STORAGE = {
@@ -63,7 +61,6 @@ const STORAGE = {
   theme: "inzutrust:theme",
   textSize: "inzutrust:textSize",
   dataSaver: "inzutrust:dataSaver",
-  userId: "inzutrust:userId",
   kycVerified: "inzutrust:kycVerified",
 } as const;
 
@@ -75,14 +72,6 @@ const HTML_LANG: Record<Language, string> = {
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
-
-function withScoreOverrides(list: DemoUser[]): DemoUser[] {
-  const overrides = getScoreOverrides();
-  return list.map((user) => {
-    const score = overrides[user.id];
-    return typeof score === "number" ? { ...user, score } : user;
-  });
-}
 
 function readStored(key: string): string | null {
   try {
@@ -96,7 +85,7 @@ function writeStored(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Storage may be unavailable in private or restricted browsing modes.
+    // Storage may be unavailable in restricted browsing modes.
   }
 }
 
@@ -105,15 +94,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("light");
   const [textSize, setTextSizeState] = useState<TextSize>("normal");
   const [dataSaver, setDataSaverState] = useState(false);
-  const [users, setUsers] = useState<DemoUser[]>(DEMO_USERS);
-  const [activeUserId, setActiveUserIdState] = useState<string>(DEFAULT_DEMO_USER_ID);
-  const [dataSource, setDataSource] = useState<DataSource>("local");
-  const [remoteEpoch, setRemoteEpoch] = useState(0);
+  const [session, setSession] = useState<Session | null>(null);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [scores, setScores] = useState<TrustScoreRow[]>([]);
+  const [dataSource, setDataSource] = useState<DataSource>("supabase");
+  const [error, setError] = useState<string | null>(null);
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const [kycVerified, setKycVerifiedState] = useState(false);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
 
-  // Restore preferences after hydration to avoid SSR/client markup mismatch.
+  // Restore preferences and session after hydration without SSR mismatch.
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
@@ -128,19 +118,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setTextSizeState(storedTextSize);
       }
       if (readStored(STORAGE.dataSaver) === "on") setDataSaverState(true);
-      const storedUserId = readStored(STORAGE.userId);
-      if (storedUserId && DEMO_USERS.some((u) => u.id === storedUserId)) {
-        setActiveUserIdState(storedUserId);
-      }
       if (readStored(STORAGE.kycVerified) === "true") setKycVerifiedState(true);
-      setUsers((prev) => withScoreOverrides(prev));
+      setSession(readSession());
     });
     return () => {
       active = false;
     };
   }, []);
 
-  // Apply theme, text size and data-saver attributes to the root element.
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
@@ -149,84 +134,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.lang = HTML_LANG[language];
   }, [theme, textSize, dataSaver, language]);
 
-  // Fetch seeded profiles from Supabase users + trust_scores, with local fallback.
+  // Load exclusively from live Supabase tables. No local mock fallback.
   useEffect(() => {
     let cancelled = false;
-
     const load = async () => {
-      await Promise.resolve();
-      if (cancelled) return;
-      const client = getSupabase();
-      if (!client) {
-        setDataSource("local");
-        setIsLoadingUsers(false);
+      if (!isSupabaseConfigured) {
+        if (!cancelled) {
+          setError(describeSupabaseError(null));
+          setDataSource("error");
+          setIsLoadingUsers(false);
+        }
         return;
       }
-
       setIsLoadingUsers(true);
-
-      const [usersResult, scoresResult] = await Promise.allSettled([
-        client.from("users").select("*").limit(50),
-        client.from("trust_scores").select("*").limit(50),
+      const [userResult, scoreResult] = await Promise.all([
+        fetchRows<UserRow>("users", { limit: 500 }),
+        fetchRows<TrustScoreRow>("trust_scores", { limit: 500 }),
       ]);
       if (cancelled) return;
-
-      const usersError = usersResult.status === "fulfilled" ? usersResult.value.error : usersResult.reason;
-      const scoresError = scoresResult.status === "fulfilled" ? scoresResult.value.error : scoresResult.reason;
-      if (isSupabasePermissionError(usersError) || isSupabasePermissionError(scoresError)) {
-        markSupabaseDegraded();
-        setDataSource("local");
-        setIsLoadingUsers(false);
-        return;
-      }
-
-      const userRows =
-        usersResult.status === "fulfilled" && !usersResult.value.error
-          ? (usersResult.value.data as Record<string, unknown>[] | null) ?? []
-          : [];
-      const scoreRows =
-        scoresResult.status === "fulfilled" && !scoresResult.value.error
-          ? (scoresResult.value.data as Record<string, unknown>[] | null) ?? []
-          : [];
-
-      if (userRows.length > 0 || scoreRows.length > 0) {
-        setUsers(withScoreOverrides(mergeRemoteUsers(userRows, scoreRows)));
-        setDataSource("supabase");
-      } else {
-        setUsers(withScoreOverrides(DEMO_USERS));
-        setDataSource("local");
-      }
+      const firstError = userResult.error ?? scoreResult.error;
+      setUsers(userResult.rows);
+      setScores(scoreResult.rows);
+      setError(firstError);
+      setDataSource(firstError ? "error" : "supabase");
       setIsLoadingUsers(false);
     };
-
-    void load().catch(() => {
-      if (!cancelled) {
-        setUsers(withScoreOverrides(DEMO_USERS));
-        setDataSource("local");
-        setIsLoadingUsers(false);
-      }
-    });
-
+    void load();
     return () => {
       cancelled = true;
     };
-  }, [remoteEpoch]);
+  }, [refreshEpoch]);
 
-  const retrySupabase = useCallback(() => {
-    resetSupabaseDegraded();
-    setRemoteEpoch((n) => n + 1);
+  const refresh = useCallback(() => setRefreshEpoch((n) => n + 1), []);
+
+  const login = useCallback(async (phone: string) => {
+    const result = await loginByPhone(phone);
+    if (result.error) return result.error;
+    setSession(result.session);
+    setRefreshEpoch((n) => n + 1);
+    setKycVerifiedState(true);
+    return null;
   }, []);
+
+  const register = useCallback(async (input: RegisterInput) => {
+    const result = await registerAccount(input);
+    if (result.error) return result.error;
+    setSession(result.session);
+    setRefreshEpoch((n) => n + 1);
+    setKycVerifiedState(true);
+    return null;
+  }, []);
+
+  const logout = useCallback(() => {
+    writeSession(null);
+    setSession(null);
+    setKycVerifiedState(false);
+    try {
+      window.localStorage.removeItem(STORAGE.kycVerified);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const activeUser = useMemo(
+    () => (session ? users.find((u) => u.id === session.userId) ?? null : null),
+    [session, users],
+  );
+  const activeScore = useMemo(
+    () => (activeUser ? scores.find((s) => s.user_id === activeUser.id) ?? null : null),
+    [activeUser, scores],
+  );
 
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next);
     writeStored(STORAGE.language, next);
   }, []);
-
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
     writeStored(STORAGE.theme, next);
   }, []);
-
   const toggleTheme = useCallback(() => {
     setThemeState((current) => {
       const next = current === "dark" ? "light" : "dark";
@@ -234,61 +220,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
-
   const setTextSize = useCallback((next: TextSize) => {
     setTextSizeState(next);
     writeStored(STORAGE.textSize, next);
   }, []);
-
   const setDataSaver = useCallback((next: boolean) => {
     setDataSaverState(next);
     writeStored(STORAGE.dataSaver, next ? "on" : "off");
   }, []);
-
-  const setActiveUserId = useCallback((id: string) => {
-    if (!DEMO_USERS.some((u) => u.id === id)) return;
-    setActiveUserIdState(id);
-    writeStored(STORAGE.userId, id);
-  }, []);
-
-  const applyScoreDelta = useCallback(
-    (id: string, delta: number): number => {
-      const base = getScoreOverride(id) ?? users.find((u) => u.id === id)?.score ?? 0;
-      const next = Math.max(0, Math.min(1000, base + delta));
-      setScoreOverride(id, next);
-      setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, score: next } : u)));
-      const client = getSupabase();
-      if (client && !isSupabaseDegraded()) {
-        void Promise.resolve(
-          client
-            .from("trust_scores")
-            .update({ score: next, updated_at: new Date().toISOString() })
-            .eq("user_id", id),
-        ).catch(() => undefined);
-      }
-      return next;
-    },
-    [users],
-  );
-
   const setKycVerified = useCallback((verified: boolean) => {
     setKycVerifiedState(verified);
     writeStored(STORAGE.kycVerified, verified ? "true" : "false");
   }, []);
 
-  const activeUser = useMemo(
-    () => users.find((u) => u.id === activeUserId) ?? users[0] ?? DEMO_USERS[0],
-    [users, activeUserId],
-  );
-
-  const tenantUser = useMemo(
-    () =>
-      activeUser.role === "tenant"
-        ? activeUser
-        : users.find((u) => u.role === "tenant") ?? DEMO_USERS[0],
-    [activeUser, users],
-  );
-
+  const role = activeUser ? userRole(activeUser) : session?.role ?? "tenant";
   const t = useCallback((key: TranslationKey) => translate(language, key), [language]);
 
   const value = useMemo<AppContextValue>(
@@ -304,57 +249,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dataSaver,
       setDataSaver,
       users,
+      scores,
       activeUser,
-      tenantUser,
-      setActiveUserId,
-      applyScoreDelta,
-      role: activeUser.role,
+      activeScore,
+      session,
+      role,
+      login,
+      register,
+      logout,
+      refresh,
       dataSource,
-      supabaseDegraded: isSupabaseConfigured && (dataSource === "local" || isSupabaseDegraded()),
-      retrySupabase,
+      error,
       isLoadingUsers,
       kycVerified,
       setKycVerified,
-      switcherOpen,
-      setSwitcherOpen,
     }),
     [
-      language,
-      setLanguage,
-      t,
-      theme,
-      setTheme,
-      toggleTheme,
-      textSize,
-      setTextSize,
-      dataSaver,
-      setDataSaver,
-      users,
-      activeUser,
-      tenantUser,
-      setActiveUserId,
-      applyScoreDelta,
-      dataSource,
-      retrySupabase,
-      isLoadingUsers,
-      kycVerified,
-      setKycVerified,
-      switcherOpen,
+      language, setLanguage, t, theme, setTheme, toggleTheme, textSize, setTextSize,
+      dataSaver, setDataSaver, users, scores, activeUser, activeScore, session, role,
+      login, register, logout, refresh, dataSource, error, isLoadingUsers, kycVerified, setKycVerified,
     ],
   );
 
-  return (
-    <AppContext.Provider value={value}>
-      {children}
-      <DemoControlBar />
-    </AppContext.Provider>
-  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
 export function useAppContext(): AppContextValue {
   const context = useContext(AppContext);
-  if (!context) {
-    throw new Error("useAppContext must be used within AppProvider");
-  }
+  if (!context) throw new Error("useAppContext must be used within AppProvider");
   return context;
 }

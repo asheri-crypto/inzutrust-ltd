@@ -12,7 +12,7 @@ import {
   type BrandIconComponent,
 } from "@/components/Icons";
 import type { TranslationKey } from "@/lib/i18n";
-import type { Role } from "@/lib/demo-data";
+export type Role = "tenant" | "owner" | "bank";
 
 export interface NavItem {
   href: string;
