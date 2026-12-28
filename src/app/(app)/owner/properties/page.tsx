@@ -1,10 +1,25 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Building2, Plus } from "lucide-react";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
 import { fetchRows, formatRwf, insertRow, type PropertyRow, type UnitRow } from "@/lib/data";
+
+const inputClass = "w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none";
+const labelClass = "mb-1 block text-xs font-semibold text-ink-muted";
+const DISTRICTS = ["Gasabo", "Kicukiro", "Nyarugenge"];
+const CATEGORIES = [
+  { value: "residential", label: "Residential" },
+  { value: "commercial", label: "Commercial" },
+];
+const UNIT_TYPES = [
+  { value: "apartment", label: "Apartment" },
+  { value: "house", label: "House" },
+  { value: "shop", label: "Shop" },
+  { value: "office", label: "Office" },
+  { value: "stall", label: "Stall" },
+];
 
 export default function OwnerPropertiesPage() {
   const { t, activeUser } = useAppContext();
@@ -14,68 +29,69 @@ export default function OwnerPropertiesPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<"none" | "property" | "unit">("none");
+
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("residential");
   const [district, setDistrict] = useState("Gasabo");
-  const [sector, setSector] = useState("Kicukiro");
+  const [sector, setSector] = useState("");
+
   const [propertyId, setPropertyId] = useState("");
   const [unitCode, setUnitCode] = useState("");
-  const [unitType, setUnitType] = useState("Apartment");
+  const [unitType, setUnitType] = useState("apartment");
   const [rent, setRent] = useState("");
   const [serviceCharge, setServiceCharge] = useState("0");
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!activeUser) return;
-    const [propResult, unitResult] = await Promise.all([
-      fetchRows<PropertyRow>("properties", { eq: { owner_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-      fetchRows<UnitRow>("units", { limit: 500 }),
-    ]);
-    setProperties(propResult.rows);
+    const propResult = await fetchRows<PropertyRow>("properties", {
+      eq: { owner_id: activeUser.id },
+      order: ["created_at", { ascending: false }],
+    });
+    const props = propResult.rows.filter((p) => p.owner_id === activeUser.id);
+    const propIds = props.map((p) => p.id);
+    const unitResult = propIds.length
+      ? await fetchRows<UnitRow>("units", { in: { property_id: propIds }, limit: 500 })
+      : { rows: [] as UnitRow[], error: null };
+    setProperties(props);
     setUnits(unitResult.rows);
-    if (propResult.rows.length && !propertyId) setPropertyId(propResult.rows[0].id);
+    setPropertyId((prev) => (prev && props.some((p) => p.id === prev) ? prev : props[0]?.id ?? ""));
     setError(propResult.error ?? unitResult.error);
-  };
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      if (!activeUser) return;
-      const [propResult, unitResult] = await Promise.all([
-        fetchRows<PropertyRow>("properties", { eq: { owner_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-        fetchRows<UnitRow>("units", { limit: 500 }),
-      ]);
-      if (!active) return;
-      setProperties(propResult.rows);
-      setUnits(unitResult.rows);
-      if (propResult.rows.length) setPropertyId(propResult.rows[0].id);
-      setError(propResult.error ?? unitResult.error);
-    })();
-    return () => { active = false; };
   }, [activeUser]);
 
+  useEffect(() => {
+    if (!activeUser) return;
+    let active = true;
+    void Promise.resolve().then(() => (active ? load() : undefined));
+    return () => { active = false; };
+  }, [activeUser, load]);
+
   const ownerUnits = units.filter((u) => properties.some((p) => p.id === u.property_id));
-  const expectedMonthly = ownerUnits.reduce((s, u) => s + u.monthly_rent_rwf + u.service_charge_rwf, 0);
+  const expectedMonthly = ownerUnits.filter((u) => u.status === "vacant").reduce((s, u) => s + u.monthly_rent_rwf + u.service_charge_rwf, 0);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     if (form === "property" && activeUser) {
+      if (!sector.trim()) { setBusy(false); setError("Enter a sector name."); return; }
       const { error: insertError } = await insertRow<PropertyRow>("properties", {
         owner_id: activeUser.id,
         building_name: name.trim(),
-        district: district.trim(),
+        property_category: category,
+        district,
         sector: sector.trim(),
       });
       if (insertError) { setBusy(false); setError(insertError); return; }
       setName("");
+      setSector("");
       setNotice(t("props.createdProperty"));
     } else if (form === "unit" && propertyId) {
       const { error: insertError } = await insertRow<UnitRow>("units", {
         property_id: propertyId,
         unit_number: unitCode.trim(),
         unit_type: unitType,
-        monthly_rent_rwf: Math.max(0, Number(rent) || 0),
-        service_charge_rwf: Math.max(0, Number(serviceCharge) || 0),
+        monthly_rent_rwf: Math.max(0, Math.round(Number(rent) || 0)),
+        service_charge_rwf: Math.max(0, Math.round(Number(serviceCharge) || 0)),
         status: "vacant",
       });
       if (insertError) { setBusy(false); setError(insertError); return; }
@@ -107,42 +123,74 @@ export default function OwnerPropertiesPage() {
           </div>
         }
       />
-      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+      {error && <ErrorBanner message={error} title="Notice" onRetry={() => void load()} />}
       {notice && <p className="mb-4 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-2.5 text-xs font-semibold text-emerald-trust">{notice}</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label={t("props.portfolio")} value={String(properties.length)} />
         <StatCard label={t("owner3.kpiUnits")} value={String(ownerUnits.length)} accent="gold" />
-        <StatCard label="Expected monthly rent" value={formatRwf(expectedMonthly)} accent="neutral" />
+        <StatCard label="Vacant monthly potential" value={formatRwf(expectedMonthly)} accent="neutral" />
       </div>
 
       {form !== "none" && (
-        <form onSubmit={(e) => void submit(e)} className="executive-card mt-5 space-y-3 p-5">
+        <form onSubmit={(e) => void submit(e)} className="executive-card mt-5 space-y-4 p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-ink">{form === "property" ? t("props.createProperty") : t("props.createUnit")}</h2>
             <button type="button" onClick={() => setForm("none")} className="text-xs font-semibold text-ink-muted">{t("common.cancel")}</button>
           </div>
           {form === "property" ? (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={t("props.propertyName")} className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink" />
-              <input required value={district} onChange={(e) => setDistrict(e.target.value)} placeholder={t("props.district")} className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink" />
-              <input required value={sector} onChange={(e) => setSector(e.target.value)} placeholder="Sector" className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className={labelClass}>{t("props.propertyName")}</label>
+                <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kacyiru Executive Apartments" className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Category</label>
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+                  {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>{t("props.district")}</label>
+                <select value={district} onChange={(e) => setDistrict(e.target.value)} className={inputClass}>
+                  {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Sector</label>
+                <input required value={sector} onChange={(e) => setSector(e.target.value)} placeholder="e.g. Remera" className={inputClass} />
+              </div>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink">
-                {properties.map((p) => <option key={p.id} value={p.id}>{p.building_name}</option>)}
-              </select>
-              <input required value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder={t("props.unitCode")} className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink" />
-              <select value={unitType} onChange={(e) => setUnitType(e.target.value)} className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink">
-                <option>Apartment</option><option>Shop</option><option>Office</option><option>Stall</option><option>House</option>
-              </select>
-              <input required type="number" min={0} value={rent} onChange={(e) => setRent(e.target.value)} placeholder={t("props.monthlyRent")} className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink" />
-              <input type="number" min={0} value={serviceCharge} onChange={(e) => setServiceCharge(e.target.value)} placeholder={t("props.serviceCharge")} className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-ink" />
+              <div>
+                <label className={labelClass}>Property</label>
+                <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={inputClass}>
+                  {properties.map((p) => <option key={p.id} value={p.id}>{p.building_name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>{t("props.unitCode")}</label>
+                <input required value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder="e.g. A-04" className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>{t("props.unitKind")}</label>
+                <select value={unitType} onChange={(e) => setUnitType(e.target.value)} className={inputClass}>
+                  {UNIT_TYPES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>{t("props.monthlyRent")} (RWF)</label>
+                <input required type="number" min={1} value={rent} onChange={(e) => setRent(e.target.value)} placeholder="150000" className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>{t("props.serviceCharge")} (RWF)</label>
+                <input type="number" min={0} value={serviceCharge} onChange={(e) => setServiceCharge(e.target.value)} className={inputClass} />
+              </div>
             </div>
           )}
           <button type="submit" disabled={busy} className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
-            {t("common.save")}
+            {busy ? t("common.loading") : t("common.save")}
           </button>
         </form>
       )}
@@ -167,7 +215,9 @@ export default function OwnerPropertiesPage() {
                   </span>
                   <div>
                     <h2 className="font-display text-lg font-bold text-ink">{property.building_name}</h2>
-                    <p className="mt-0.5 text-xs text-ink-muted">{property.district} · {property.sector}</p>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      {property.district} · {property.sector} · {property.property_category === "commercial" ? "Commercial" : "Residential"}
+                    </p>
                   </div>
                 </div>
                 {!propertyUnits.length ? (
@@ -180,6 +230,7 @@ export default function OwnerPropertiesPage() {
                           <th className="py-2 pr-3">{t("props.unitCode")}</th>
                           <th className="py-2 pr-3">{t("props.unitKind")}</th>
                           <th className="py-2 pr-3">{t("owner3.rent")}</th>
+                          <th className="py-2 pr-3">Service</th>
                           <th className="py-2 pr-3">{t("owner3.status")}</th>
                         </tr>
                       </thead>
@@ -187,8 +238,9 @@ export default function OwnerPropertiesPage() {
                         {propertyUnits.map((unit) => (
                           <tr key={unit.id}>
                             <td className="py-2.5 pr-3 font-mono font-semibold text-ink">{unit.unit_number}</td>
-                            <td className="py-2.5 pr-3 text-ink-muted">{unit.unit_type ?? "-"}</td>
-                            <td className="py-2.5 pr-3 font-mono text-ink">{formatRwf(unit.monthly_rent_rwf + unit.service_charge_rwf)}</td>
+                            <td className="py-2.5 pr-3 capitalize text-ink-muted">{unit.unit_type ?? "-"}</td>
+                            <td className="py-2.5 pr-3 font-mono text-ink">{formatRwf(unit.monthly_rent_rwf)}</td>
+                            <td className="py-2.5 pr-3 font-mono text-ink">{formatRwf(unit.service_charge_rwf)}</td>
                             <td className="py-2.5 uppercase text-emerald-trust">{unit.status}</td>
                           </tr>
                         ))}

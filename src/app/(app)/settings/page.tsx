@@ -1,32 +1,49 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Database, LogOut, Send } from "lucide-react";
+import { FeeLedgerPanel } from "@/components/FeeLedgerPanel";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { fetchRows, insertRow, type SupportTicketRow } from "@/lib/data";
+import { fetchRows, insertRow, makeCode, randomDigits, tierLabel, type HelpCategory, type SupportTicketRow } from "@/lib/data";
 import { LANGUAGES } from "@/lib/i18n";
 
 export default function SettingsPage() {
   const router = useRouter();
   const {
     t, language, setLanguage, theme, setTheme, textSize, setTextSize, dataSaver, setDataSaver,
-    activeUser, activeScore, refresh, logout, dataSource, error: contextError,
+    activeUser, activeScore, role, refresh, logout, dataSource, error: contextError,
   } = useAppContext();
   const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState<HelpCategory>("bug");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const loadTickets = useCallback(async (userId: string) => {
+    const res = await fetchRows<SupportTicketRow>("support_tickets", {
+      eq: { user_id: userId },
+      order: ["created_at", { ascending: false }],
+      limit: 50,
+    });
+    // Only real Help Desk tickets belonging to this user — never system/escrow/fee/store envelopes.
+    setTickets(res.rows.filter((tk) => !tk.subject?.startsWith("SYS:") && tk.user_id === userId));
+    setError(res.error);
+  }, []);
+
   useEffect(() => {
     if (!activeUser) return;
     let active = true;
-    void fetchRows<SupportTicketRow>("support_tickets", { eq: { user_id: activeUser.id }, order: ["created_at", { ascending: false }] }).then((res) => {
+    void fetchRows<SupportTicketRow>("support_tickets", {
+      eq: { user_id: activeUser.id },
+      order: ["created_at", { ascending: false }],
+      limit: 50,
+    }).then((res) => {
       if (!active) return;
-      setTickets(res.rows);
+      setTickets(res.rows.filter((tk) => !tk.subject?.startsWith("SYS:") && tk.user_id === activeUser.id));
       setError(res.error);
     });
     return () => { active = false; };
@@ -36,10 +53,12 @@ export default function SettingsPage() {
     event.preventDefault();
     if (!activeUser || !subject.trim() || !message.trim()) return;
     setBusy(true);
+    setError(null);
     const { error: insertError } = await insertRow<SupportTicketRow>("support_tickets", {
       user_id: activeUser.id,
-      category: "general",
-      subject: subject.trim(),
+      ticket_code: `${makeCode("TKT", 5)}${randomDigits(3)}`,
+      category,
+      subject: subject.trim().slice(0, 180),
       status: "open",
       description: message.trim(),
     });
@@ -48,19 +67,23 @@ export default function SettingsPage() {
     setSubject("");
     setMessage("");
     setNotice(t("settings.ticketSent"));
-    const res = await fetchRows<SupportTicketRow>("support_tickets", { eq: { user_id: activeUser.id }, order: ["created_at", { ascending: false }] });
-    setTickets(res.rows);
+    await loadTickets(activeUser.id);
   };
 
   const bannerError = contextError ?? error;
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("settings.eyebrow")} title={t("settings.title")} subtitle={t("settings.subtitle")} />
-      {bannerError && <ErrorBanner message={bannerError} onRetry={refresh} />}
+      {bannerError && <ErrorBanner message={bannerError} title="Notice" onRetry={refresh} />}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label={t("auth.signedInAs")} value={activeUser?.full_name ?? "-"} hint={activeUser?.phone ?? ""} />
-        <StatCard label={`${t("share.pinLabel")} / ${t("score.currentScore")}`} value={activeScore ? `${activeScore.total_score}/1000` : "-"} hint={activeScore?.tier ?? ""} accent="gold" />
+        <StatCard label={t("auth.signedInAs")} value={activeUser?.full_name ?? "-"} hint={`${activeUser?.phone ?? ""} · ${role === "owner" ? "Landlord" : "Tenant"}`} />
+        <StatCard
+          label={t("score.currentScore")}
+          value={activeScore ? `${activeScore.total_score}/100` : "-"}
+          hint={activeScore ? tierLabel(activeScore.tier, role === "owner") : ""}
+          accent="gold"
+        />
         <StatCard label={t("common.online")} value={dataSource === "supabase" ? t("common.online") : t("common.offline")} hint={t("live.hint")} accent="neutral" />
       </div>
 
@@ -134,10 +157,26 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      {/* Escrow & platform fee records live in their own section — never mixed into Help Desk. */}
+      <FeeLedgerPanel scopeLabel={`Platform fee records · ${activeUser?.full_name ?? ""}`} />
+
       <section className="executive-card mt-5 p-5">
         <h2 className="font-display text-base font-bold text-ink">{t("settings.helpDesk")}</h2>
-        <p className="mt-1 text-xs text-ink-muted">{t("settings.helpDesc")}</p>
+        <p className="mt-1 text-xs text-ink-muted">{t("settings.helpDesc")} Support tickets only — your personal help requests, separate from escrow and fee ledgers.</p>
         <form onSubmit={(e) => void submitTicket(e)} className="mt-4 space-y-3">
+          <div>
+            <label htmlFor="help-category" className="mb-1 block text-xs font-semibold text-ink-muted">Ticket category</label>
+            <select
+              id="help-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as HelpCategory)}
+              className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink"
+            >
+              <option value="bug">Technical / app issue (bug)</option>
+              <option value="payment_issue">Payment or rent issue (payment_issue)</option>
+              <option value="score_dispute">Trust Score dispute (score_dispute)</option>
+            </select>
+          </div>
           <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t("settings.subject")}
             className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink" />
           <textarea required rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t("settings.message")}
@@ -159,7 +198,8 @@ export default function SettingsPage() {
                 <li key={tk.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                   <div>
                     <p className="font-semibold text-ink">{tk.subject}</p>
-                    <p className="mt-0.5 text-ink-muted">{tk.category} · {tk.created_at.slice(0, 10)}</p>
+                    <p className="mt-0.5 text-ink-muted">{tk.ticket_code} · {tk.category} · {tk.created_at.slice(0, 10)}</p>
+                    {tk.description && <p className="mt-1 text-ink-muted">{tk.description}</p>}
                   </div>
                   <span className="font-semibold uppercase text-emerald-trust">{tk.status}</span>
                 </li>

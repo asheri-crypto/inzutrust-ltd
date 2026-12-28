@@ -1,52 +1,84 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { fetchRows, insertRow, type LeaseRow, type PaymentRow, type SupportTicketRow } from "@/lib/data";
+import { apiFetch } from "@/lib/auth";
+import {
+  fetchRows,
+  helpCategoryForReason,
+  insertRow,
+  isPaymentVerified,
+  makeCode,
+  randomDigits,
+  tierLabel,
+  type LeaseRow,
+  type PaymentRow,
+  type SupportTicketRow,
+} from "@/lib/data";
 
 export default function TenantScorePage() {
   const { t, activeUser, activeScore, refresh } = useAppContext();
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [leases, setLeases] = useState<LeaseRow[]>([]);
+  const [disputes, setDisputes] = useState<SupportTicketRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reason, setReason] = useState("Incorrect payment record");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const loadDisputes = async (userId: string) => {
+    const res = await fetchRows<SupportTicketRow>("support_tickets", {
+      eq: { user_id: userId, category: "score_dispute" },
+      order: ["created_at", { ascending: false }],
+      limit: 30,
+    });
+    setDisputes(res.rows.filter((r) => !r.subject?.startsWith("SYS:")));
+  };
+
   useEffect(() => {
     if (!activeUser) return;
     let active = true;
     void Promise.all([
-      fetchRows<PaymentRow>("payments", { eq: { tenant_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-      fetchRows<LeaseRow>("leases", { eq: { tenant_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-    ]).then(([payResult, leaseResult]) => {
+      apiFetch<{ payments: PaymentRow[] }>("/api/payments"),
+      apiFetch<{ leases: LeaseRow[] }>("/api/leases"),
+      fetchRows<SupportTicketRow>("support_tickets", { eq: { user_id: activeUser.id }, order: ["created_at", { ascending: false }], limit: 50 }),
+    ]).then(([payRes, leaseRes, ticketRes]) => {
       if (!active) return;
-      setPayments(payResult.rows);
-      setLeases(leaseResult.rows);
-      setError(payResult.error ?? leaseResult.error);
+      setPayments(payRes.payments);
+      setLeases(leaseRes.leases);
+      setDisputes(ticketRes.rows.filter((r) => r.category === "score_dispute" && !r.subject?.startsWith("SYS:")));
+      refresh();
+    }).catch((e) => {
+      if (active) setError(e instanceof Error ? e.message : "Could not load score data.");
     });
     return () => { active = false; };
-  }, [activeUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUser?.id]);
 
-  const score = activeScore?.total_score ?? 70;
-  const normalized = Math.max(0, Math.min(100, Math.round(score / 10)));
+  const score = Math.round(Number(activeScore?.total_score ?? 70));
+  const normalized = Math.max(0, Math.min(100, score));
   const circumference = 2 * Math.PI * 54;
   const dashOffset = circumference * (1 - normalized / 100);
-  const onTime = payments.filter((p) => (p.days_late ?? 0) === 0 && p.status !== "overdue").length;
-  const late = payments.filter((p) => (p.days_late ?? 0) > 0 || p.status === "overdue").length;
+  const verified = payments.filter((p) => isPaymentVerified(p));
+  const graceFor = (p: PaymentRow) => leases.find((l) => l.id === p.lease_id)?.grace_period_days ?? 3;
+  const onTime = verified.filter((p) => (p.days_late ?? 0) <= graceFor(p)).length;
+  const late = verified.filter((p) => (p.days_late ?? 0) > graceFor(p)).length;
 
-  const dispute = async () => {
+  const dispute = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!activeUser || !details.trim()) return;
     setBusy(true);
+    setError(null);
     const { error: insertError } = await insertRow<SupportTicketRow>("support_tickets", {
       user_id: activeUser.id,
-      category: "score_dispute",
-      subject: reason,
+      ticket_code: `${makeCode("TKT", 5)}${randomDigits(3)}`,
+      category: helpCategoryForReason(`${reason} score dispute`),
+      subject: `[Score dispute] ${reason}`.slice(0, 180),
       status: "open",
       description: details.trim(),
     });
@@ -54,6 +86,7 @@ export default function TenantScorePage() {
     if (insertError) { setError(insertError); return; }
     setDetails("");
     setNotice(t("score.disputeSuccess"));
+    await loadDisputes(activeUser.id);
     refresh();
   };
 
@@ -75,26 +108,29 @@ export default function TenantScorePage() {
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="font-display text-3xl font-extrabold text-ink">{score}</span>
-              <span className="font-mono text-[0.62rem] uppercase tracking-wider text-ink-muted">/ 1000</span>
+              <span className="font-mono text-[0.62rem] uppercase tracking-wider text-ink-muted">/ 100</span>
             </div>
           </div>
-          <p className="mt-2 text-sm font-bold text-emerald-trust">{activeScore?.tier ?? "Bronze — New Tenant"}</p>
+          <p className="mt-2 text-sm font-bold text-emerald-trust">{tierLabel(activeScore?.tier)}</p>
           <p className="mt-1 font-mono text-xs text-ink-muted">{t("share.pinLabel")}: {activeScore?.passport_code ?? "PENDING"}</p>
+          <p className="mt-3 text-[0.7rem] text-ink-muted">Baseline score is 70/100. Only verified rent payments update your score.</p>
         </section>
 
         <div className="space-y-5 lg:col-span-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <StatCard label={t("tenant.onTimeMonths")} value={String(onTime)} />
-            <StatCard label={t("score.missedPayment")} value={String(late)} accent="gold" />
-            <StatCard label={t("ledger.total")} value={String(payments.length)} accent="neutral" />
+            <StatCard label="On-time verified months" value={String(onTime)} />
+            <StatCard label="Late past grace (verified)" value={String(late)} accent="gold" />
+            <StatCard label="Verified payments" value={String(verified.length)} accent="neutral" />
           </div>
           <section className="executive-card p-5">
-            <h2 className="font-display text-sm font-bold text-ink">{t("score.pillars")}</h2>
+            <h2 className="font-display text-sm font-bold text-ink">How your 0–100 Trust Score is computed</h2>
             <ul className="mt-4 space-y-3 text-xs">
               {[
-                [t("score.pillar1"), t("score.pillar1Desc"), "70 / 100"],
-                [t("score.pillar2"), t("score.pillar2Desc"), "20 / 100"],
-                [t("score.pillar3"), t("score.pillar3Desc"), "10 / 100"],
+                ["Baseline trust", "Every new verified tenant starts at 70/100.", "70 pts"],
+                ["On-time verified rent", "+5 points per verified payment made on or before the due date (up to 100).", "+5"],
+                ["Within grace period", "+2 points when paid after the due day but inside your lease's grace window.", "+2"],
+                ["Late past grace (verified)", "Deducts points proportional to days late beyond grace (10 to 30 points).", "−10 to −30"],
+                ["Screenings & bank checks", "Screenings and bank checks never add bonus points — your score moves only on verified rent payments, so nobody can buy a higher score.", "0 pts"],
               ].map(([title, desc, weight]) => (
                 <li key={title} className="rounded-xl border border-line bg-surface-muted/50 p-3.5">
                   <div className="flex justify-between gap-2 font-semibold text-ink">
@@ -115,7 +151,7 @@ export default function TenantScorePage() {
           <h2 className="font-display text-base font-bold text-ink">{t("score.disputeTitle")}</h2>
         </div>
         <p className="mt-1 text-xs text-ink-muted">{t("score.disputeDesc")} · {t("score.disputeSuccessBody")}</p>
-        <form onSubmit={(e) => { e.preventDefault(); void dispute(); }} className="mt-4 space-y-3">
+        <form onSubmit={(e) => void dispute(e)} className="mt-4 space-y-3">
           <div>
             <label htmlFor="dispute-reason" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
               {t("score.disputeReason")}
@@ -126,10 +162,10 @@ export default function TenantScorePage() {
               onChange={(e) => setReason(e.target.value)}
               className="w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none"
             >
-              <option>{t("score.reasonPayment")}</option>
-              <option>{t("score.reasonLate")}</option>
-              <option>{t("score.reasonIdentity")}</option>
-              <option>{t("score.reasonOther")}</option>
+              <option>Incorrect payment record</option>
+              <option>Late payment was actually on time</option>
+              <option>Unrecognized lease on my score</option>
+              <option>Other score discrepancy</option>
             </select>
           </div>
           <div>
@@ -139,6 +175,7 @@ export default function TenantScorePage() {
             <textarea
               id="dispute-details"
               rows={3}
+              required
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder={t("score.disputeEvidence")}
@@ -154,6 +191,21 @@ export default function TenantScorePage() {
             {t("score.disputeSubmit")}
           </button>
         </form>
+
+        {!!disputes.length && (
+          <div className="mt-5 space-y-2 border-t border-line pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Your submitted disputes ({disputes.length})</p>
+            {disputes.map((d) => (
+              <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/40 px-3.5 py-2.5 text-xs">
+                <div>
+                  <p className="font-semibold text-ink">{d.subject}</p>
+                  <p className="text-ink-muted">{d.ticket_code} · {d.created_at.slice(0, 10)}</p>
+                </div>
+                <span className="font-semibold uppercase text-emerald-trust">{d.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {!payments.length && (

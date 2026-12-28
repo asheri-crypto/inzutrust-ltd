@@ -8,15 +8,20 @@ import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { ShareLinks } from "@/components/ShareLinks";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { downloadFeeStatementPdf } from "@/lib/production-pdf";
-import { fetchRows, formatRwf, type LeaseRow, type PaymentRow } from "@/lib/data";
+import { apiFetch } from "@/lib/auth";
+import { downloadPassportPdf } from "@/lib/production-pdf";
+import { formatRwf, isPaymentVerified, tierLabel, type LeaseRow, type PaymentRow } from "@/lib/data";
 import type { TranslationKey } from "@/lib/i18n";
 
 type MonthState = "onTime" | "late" | "partial" | "upcoming" | "noData";
 
-function heatState(payment: PaymentRow | undefined): MonthState {
-  if (!payment) return "noData";
-  if ((payment.days_late ?? 0) > 0 || payment.status === "overdue") return "late";
+function heatState(payment: PaymentRow | undefined, lease: LeaseRow | undefined, isCurrentMonth: boolean): MonthState {
+  if (!payment) return isCurrentMonth ? "upcoming" : "noData";
+  const ext = payment as PaymentRow & { lifecycle_status?: string };
+  const verified = ext.lifecycle_status ? ext.lifecycle_status === "verified" : isPaymentVerified(payment);
+  if (!verified) return "partial"; // Submitted / pending confirmation — not yet settled
+  const grace = lease?.grace_period_days ?? 0;
+  if ((payment.days_late ?? 0) > grace) return "late";
   return "onTime";
 }
 
@@ -27,7 +32,7 @@ function monthLabel(month: string, language: string) {
 }
 
 export default function TenantPassportPage() {
-  const { t, language, activeUser, activeScore, error: contextError } = useAppContext();
+  const { t, language, activeUser, activeScore, refresh } = useAppContext();
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [leases, setLeases] = useState<LeaseRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -38,35 +43,43 @@ export default function TenantPassportPage() {
     if (!activeUser) return;
     let active = true;
     void Promise.all([
-      fetchRows<PaymentRow>("payments", { eq: { tenant_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-      fetchRows<LeaseRow>("leases", { eq: { tenant_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-    ]).then(([payResult, leaseResult]) => {
-      if (!active) return;
-      setPayments(payResult.rows);
-      setLeases(leaseResult.rows);
-      setLoadError(payResult.error ?? leaseResult.error);
-    });
+      apiFetch<{ payments: PaymentRow[] }>("/api/payments"),
+      apiFetch<{ leases: LeaseRow[] }>("/api/leases"),
+    ])
+      .then(([payResult, leaseResult]) => {
+        if (!active) return;
+        setPayments(payResult.payments);
+        setLeases(leaseResult.leases);
+        setLoadError(null);
+        refresh();
+      })
+      .catch((e) => {
+        if (active) setLoadError(e instanceof Error ? e.message : "Could not load payments.");
+      });
     return () => { active = false; };
-  }, [activeUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUser?.id]);
 
-  const score = activeScore?.total_score ?? 70;
-  const normalized = Math.max(0, Math.min(100, Math.round(score / 10)));
+  const score = Math.round(Number(activeScore?.total_score ?? 70));
+  const normalized = Math.max(0, Math.min(100, score));
   const circumference = 2 * Math.PI * 54;
   const dashOffset = circumference * (1 - normalized / 100);
   const activeLease = leases.find((l) => l.status === "active") ?? leases[0] ?? null;
   const passportCode = activeScore?.passport_code ?? "PENDING";
+  const verifiedPayments = payments.filter((p) => isPaymentVerified(p));
 
   const months = useMemo(() => {
     const now = new Date();
-    const out: { month: string; label: string; state: MonthState; payment?: PaymentRow }[] = [];
+    const out: { month: string; label: string; state: MonthState }[] = [];
     for (let i = 11; i >= 0; i -= 1) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const payment = payments.find((p) => p.billing_month === key);
-      out.push({ month: key, label: monthLabel(key, language), state: i === 0 && !payment ? "upcoming" : heatState(payment), payment });
+      const lease = payment ? leases.find((l) => l.id === payment.lease_id) : activeLease ?? undefined;
+      out.push({ month: key, label: monthLabel(key, language), state: heatState(payment, lease ?? undefined, i === 0) });
     }
     return out;
-  }, [payments, language]);
+  }, [payments, language, leases, activeLease]);
 
   const stateLabelKey: Record<MonthState, TranslationKey> = {
     onTime: "tenant.onTime", late: "tenant.late", partial: "tenant.partial",
@@ -74,7 +87,7 @@ export default function TenantPassportPage() {
   };
   const cellColor: Record<MonthState, string> = {
     onTime: "bg-emerald-trust text-white border-emerald-trust",
-    late: "bg-champagne text-white border-champagne",
+    late: "bg-red-500 text-white border-red-500",
     partial: "bg-gold-soft text-champagne border-champagne/50",
     upcoming: "bg-surface-muted text-ink-muted border-dashed border-line",
     noData: "bg-surface-muted text-ink-muted border-line",
@@ -86,20 +99,17 @@ export default function TenantPassportPage() {
   };
 
   const issuePassportPdf = async () => {
-    if (!activeUser) return;
-    await downloadFeeStatementPdf(
-      `INZ-${passportCode}`,
-      [{
-        date: activeScore?.updated_at ?? new Date().toISOString(),
-        category: `Trust Passport · ${activeScore?.tier ?? "Bronze — New Tenant"}`,
-        reference: passportCode,
-        amount_rwf: 0,
-      }],
-      `Verified Trust Passport for ${activeUser.full_name}`,
+    if (!activeUser || !activeScore) return;
+    const onTime = verifiedPayments.filter((p) => (p.days_late ?? 0) <= (activeLease?.grace_period_days ?? 3)).length;
+    await downloadPassportPdf(
+      activeScore,
+      activeUser,
+      { verifiedMonths: verifiedPayments.length, onTimeMonths: onTime },
+      window.location.origin,
     );
   };
 
-  const bannerError = contextError ?? loadError;
+  const bannerError = loadError;
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader
@@ -132,7 +142,7 @@ export default function TenantPassportPage() {
             <PassportIcon size={26} />
           </span>
           <h2 className="mt-3 font-display text-lg font-bold text-ink">{activeUser?.full_name}</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">{activeScore?.tier ?? "Bronze — New Tenant"}</p>
+          <p className="mt-0.5 text-xs text-ink-muted">{tierLabel(activeScore?.tier)}</p>
           <div className="relative mt-5 h-36 w-36">
             <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
               <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" strokeWidth="9" className="text-surface-muted" />
@@ -141,7 +151,7 @@ export default function TenantPassportPage() {
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="font-display text-3xl font-extrabold text-ink">{score}</span>
-              <span className="font-mono text-[0.62rem] uppercase tracking-wider text-ink-muted">/ 1000</span>
+              <span className="font-mono text-[0.62rem] uppercase tracking-wider text-ink-muted">/ 100</span>
             </div>
           </div>
           <p className="mt-3 font-mono text-[0.68rem] text-emerald-trust">{t("share.pinLabel")}: {passportCode}</p>
@@ -151,14 +161,14 @@ export default function TenantPassportPage() {
             className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink"
           >
             <Download className="h-3.5 w-3.5" />
-            {t("common.download")}
+            Passport PDF (with QR)
           </button>
         </section>
 
         <div className="space-y-5 lg:col-span-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <StatCard label={t("nav.receipts")} value={String(payments.length)} hint="Live Supabase records" />
-            <StatCard label="On-time payments" value={String(payments.filter((p) => (p.days_late ?? 0) === 0 && p.status !== "overdue").length)} accent="gold" />
+            <StatCard label="Verified rent receipts" value={String(verifiedPayments.length)} hint="Confirmed payments only" />
+            <StatCard label="On-time verified months" value={String(verifiedPayments.filter((p) => (p.days_late ?? 0) <= (leases.find((l) => l.id === p.lease_id)?.grace_period_days ?? 3)).length)} accent="gold" />
           </div>
           <section className="executive-card p-5">
             <div className="flex items-center gap-2">
@@ -173,6 +183,11 @@ export default function TenantPassportPage() {
                 </div>
               ))}
             </div>
+            <div className="mt-3 flex flex-wrap gap-3 text-[0.65rem] text-ink-muted">
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-emerald-trust" /> On time (within grace)</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-amber-400" /> Pending / partial</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-red-500" /> Late past grace</span>
+            </div>
           </section>
         </div>
       </div>
@@ -180,8 +195,8 @@ export default function TenantPassportPage() {
       <section className="executive-card mt-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-bold text-ink">{t("empty.payments")}</h2>
-            <p className="mt-1 text-xs text-ink-muted">{t("empty.paymentsBody")}</p>
+            <h2 className="font-display text-base font-bold text-ink">Recent payment activity</h2>
+            <p className="mt-1 text-xs text-ink-muted">Pending submissions are shown separately and do not count toward your score.</p>
           </div>
           <Link href="/tenant/receipts" className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-trust">
             <QrVerifyIcon size={15} />
@@ -195,19 +210,27 @@ export default function TenantPassportPage() {
                 <tr className="border-b border-line text-[0.65rem] uppercase tracking-wider text-ink-muted">
                   <th className="py-2 pr-3">Receipt</th>
                   <th className="py-2 pr-3">{t("ledger.date")}</th>
-                  <th className="py-2 pr-3">{t("common.synced")}</th>
+                  <th className="py-2 pr-3">Status</th>
                   <th className="py-2 text-right">{t("ledger.amount")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {payments.slice(0, 6).map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-ink">{p.receipt_code}</td>
-                    <td className="py-2.5 pr-3 text-ink-muted">{(p.paid_at ?? p.created_at).slice(0, 10)}</td>
-                    <td className="py-2.5 pr-3 uppercase text-emerald-trust">{p.status}</td>
-                    <td className="py-2.5 text-right font-mono text-ink">{formatRwf((activeLease?.monthly_rent_rwf ?? 0) + (activeLease?.service_charge_rwf ?? 0) + (p.platform_fee_rwf || 2000))}</td>
-                  </tr>
-                ))}
+                {payments.slice(0, 6).map((p) => {
+                  const ext = p as PaymentRow & { lifecycle_status?: string };
+                  const st = ext.lifecycle_status ?? (isPaymentVerified(p) ? "verified" : "pending");
+                  const lease = leases.find((l) => l.id === p.lease_id);
+                  const amount = Number(p.rent_amount_paid_rwf ?? ((lease?.monthly_rent_rwf ?? 0) + (lease?.service_charge_rwf ?? 0)));
+                  return (
+                    <tr key={p.id}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold text-ink">{p.receipt_code}</td>
+                      <td className="py-2.5 pr-3 text-ink-muted">{(p.paid_at ?? p.created_at).slice(0, 10)}</td>
+                      <td className={`py-2.5 pr-3 font-semibold uppercase ${st === "verified" ? "text-emerald-trust" : st === "rejected" ? "text-red-500" : "text-champagne"}`}>
+                        {st === "verified" ? "VERIFIED" : st === "rejected" ? "REJECTED" : "PENDING"}
+                      </td>
+                      <td className="py-2.5 text-right font-mono text-ink">{formatRwf(amount)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -234,7 +257,7 @@ export default function TenantPassportPage() {
                 <X className="h-4 w-4 text-ink-muted" />
               </button>
             </div>
-            <p className="mt-3 text-xs text-ink-muted">{t("share.consentMessage").replace("{code}", passportCode)}</p>
+            <p className="mt-3 text-xs text-ink-muted">Share this 6-digit code only with a landlord or institution you authorize to run a check. For time-limited revocable PINs, use the Consent Manager on Pay Rent.</p>
             <div className="mt-4 flex items-center justify-between rounded-xl border border-line bg-surface-muted/60 px-4 py-3">
               <span className="font-mono text-xl font-bold tracking-[0.35em] text-emerald-trust">{passportCode}</span>
               <button type="button" onClick={() => void copyCode()} className="inline-flex items-center gap-1 text-xs font-semibold text-ink">
@@ -243,7 +266,7 @@ export default function TenantPassportPage() {
               </button>
             </div>
             <div className="mt-5">
-              <ShareLinks kind="consent" code={passportCode} />
+              <ShareLinks kind="consent" code={passportCode} url={typeof window !== "undefined" ? `${window.location.origin}/verify/${passportCode}` : undefined} />
             </div>
           </div>
         </div>

@@ -1,50 +1,75 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Download, FileCheck2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Download, FileCheck2, PenLine, QrCode } from "lucide-react";
 import { EscrowTracker } from "@/components/EscrowTracker";
 import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { EmptyState, ErrorBanner, PageHeader } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
+import { apiFetch } from "@/lib/auth";
 import { downloadDigitalLeasePdf } from "@/lib/production-pdf";
-import { fetchRows, formatRwf, type LeaseRow, type PropertyRow, type UnitRow } from "@/lib/data";
+import { formatRwf, type LeaseRow, type PropertyRow, type UnitRow, type UserRow } from "@/lib/data";
 
 export default function ChecklistPage() {
-  const { t, activeUser, users } = useAppContext();
+  const { t, activeUser, role } = useAppContext();
   const [leases, setLeases] = useState<LeaseRow[]>([]);
   const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ leases: LeaseRow[]; properties: PropertyRow[]; units: UnitRow[]; users: UserRow[] }>("/api/leases");
+      setLeases(res.leases);
+      setProperties(res.properties);
+      setUnits(res.units);
+      setUsers(res.users);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load leases.");
+    }
+  }, []);
 
   useEffect(() => {
     if (!activeUser) return;
     let active = true;
-    void Promise.all([
-      fetchRows<LeaseRow>("leases", { eq: { owner_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-      fetchRows<PropertyRow>("properties", { eq: { owner_id: activeUser.id } }),
-      fetchRows<UnitRow>("units", { limit: 500 }),
-    ]).then(([leaseRes, propRes, unitRes]) => {
-      if (!active) return;
-      setLeases(leaseRes.rows);
-      setProperties(propRes.rows);
-      setUnits(unitRes.rows);
-      setError(leaseRes.error ?? propRes.error ?? unitRes.error);
-    });
+    void Promise.resolve().then(() => (active ? load() : undefined));
     return () => { active = false; };
-  }, [activeUser]);
+  }, [activeUser, load]);
 
   const exportLease = async (lease: LeaseRow) => {
     const unit = units.find((u) => u.id === lease.unit_id);
     const property = properties.find((p) => p.id === unit?.property_id) ?? null;
     const tenant = users.find((u) => u.id === lease.tenant_id) ?? null;
     const owner = users.find((u) => u.id === lease.owner_id) ?? null;
-    await downloadDigitalLeasePdf(lease, property, unit?.unit_number ?? lease.unit_id, tenant, owner);
+    await downloadDigitalLeasePdf(lease, property, unit?.unit_number ?? lease.unit_id, tenant, owner, window.location.origin);
   };
+
+  const signLease = async (lease: LeaseRow) => {
+    setBusyId(lease.id);
+    setError(null);
+    try {
+      await apiFetch("/api/leases/sign", { method: "POST", body: JSON.stringify({ lease_id: lease.id }) });
+      setNotice(`Signature recorded on ${lease.lease_ref}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not sign lease.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const isTenantSide = (lease: LeaseRow) => lease.tenant_id === activeUser?.id && role !== "owner";
 
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("check.eyebrow")} title={t("check.title")} subtitle={t("check.subtitle")} />
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} title="Notice" onRetry={() => void load()} />}
+      {notice && <p className="mb-4 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-2.5 text-xs font-semibold text-emerald-trust">{notice}</p>}
       <GraceCountdownBanner lease={leases.find((l) => l.status === "active") ?? leases[0] ?? null} />
 
       <section className="executive-card p-5 sm:p-6">
@@ -58,37 +83,71 @@ export default function ChecklistPage() {
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            {leases.map((lease) => (
-              <article key={lease.id} className="rounded-xl border border-line bg-surface-muted/50 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-sm font-bold text-ink">{lease.lease_ref}</p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      {t("check.startDate")}: {lease.start_date} · {t("check.endDate")}: {lease.end_date}
-                    </p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      {t("check.deposit")}: {formatRwf(lease.deposit_rwf)} · {t("owner3.rent")}: {formatRwf(lease.monthly_rent_rwf + lease.service_charge_rwf)} · Day {lease.due_day_of_month} (+{lease.grace_period_days}d grace)
-                    </p>
+            {leases.map((lease) => {
+              const unit = units.find((u) => u.id === lease.unit_id);
+              const property = properties.find((p) => p.id === unit?.property_id);
+              const counterparty = users.find((u) => u.id === (isTenantSide(lease) ? lease.owner_id : lease.tenant_id));
+              const needsMySignature =
+                lease.status === "active" || lease.status === "draft"
+                  ? (isTenantSide(lease) ? !lease.tenant_signed_at : !lease.owner_signed_at)
+                  : false;
+              return (
+                <article key={lease.id} className="rounded-xl border border-line bg-surface-muted/50 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-mono text-sm font-bold text-ink">{lease.lease_ref}</p>
+                      <p className="mt-1 text-xs font-semibold text-ink">
+                        {property?.building_name ?? "Property"} · Unit {unit?.unit_number ?? "-"} · {lease.status.toUpperCase()}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {counterparty ? `${isTenantSide(lease) ? "Landlord" : "Tenant"}: ${counterparty.full_name}` : ""}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {t("check.startDate")}: {lease.start_date} · {t("check.endDate")}: {lease.end_date}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {t("check.deposit")}: {formatRwf(lease.deposit_rwf)} · {t("owner3.rent")}: {formatRwf(lease.monthly_rent_rwf + lease.service_charge_rwf)} · Day {lease.due_day_of_month} (+{lease.grace_period_days}d grace)
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {needsMySignature && (
+                        <button
+                          type="button"
+                          disabled={busyId === lease.id}
+                          onClick={() => void signLease(lease)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-champagne px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          {busyId === lease.id ? "Signing…" : isTenantSide(lease) ? t("check.signTenant") : t("check.signOwner")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void exportLease(lease)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-3.5 py-2 text-xs font-semibold text-white"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {t("check.downloadLeasePdf")}
+                      </button>
+                      <Link
+                        href={`/verify/${encodeURIComponent(lease.lease_ref)}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink"
+                      >
+                        <QrCode className="h-3.5 w-3.5 text-emerald-trust" /> Verify online
+                      </Link>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void exportLease(lease)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-3.5 py-2 text-xs font-semibold text-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {t("check.downloadLeasePdf")}
-                  </button>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 text-[0.66rem]">
-                  <span className="rounded-full border border-emerald-trust/40 bg-accent-soft/50 px-2.5 py-1 font-semibold text-emerald-trust">
-                    {t("check.signedByOwner")}: {lease.owner_signed_at ? "YES" : "PENDING"}
-                  </span>
-                  <span className="rounded-full border border-line bg-surface px-2.5 py-1 font-semibold text-ink-muted">
-                    {t("check.signedByTenant")}: {lease.tenant_signed_at ? "YES" : "PENDING"}
-                  </span>
-                </div>
-              </article>
-            ))}
+                  <div className="mt-3 flex flex-wrap gap-2 text-[0.66rem]">
+                    <span className={`rounded-full border px-2.5 py-1 font-semibold ${lease.owner_signed_at ? "border-emerald-trust/40 bg-accent-soft/50 text-emerald-trust" : "border-line bg-surface text-ink-muted"}`}>
+                      {t("check.signedByOwner")}: {lease.owner_signed_at ? new Date(lease.owner_signed_at).toLocaleDateString() : "PENDING"}
+                    </span>
+                    <span className={`rounded-full border px-2.5 py-1 font-semibold ${lease.tenant_signed_at ? "border-emerald-trust/40 bg-accent-soft/50 text-emerald-trust" : "border-line bg-surface text-ink-muted"}`}>
+                      {t("check.signedByTenant")}: {lease.tenant_signed_at ? new Date(lease.tenant_signed_at).toLocaleDateString() : "PENDING"}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

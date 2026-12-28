@@ -6,46 +6,57 @@ import { Download, QrCode } from "lucide-react";
 import { FeeLedgerPanel } from "@/components/FeeLedgerPanel";
 import { EmptyState, ErrorBanner, PageHeader } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { downloadPaymentReceiptPdf } from "@/lib/production-pdf";
-import { fetchRows, formatRwf, type LeaseRow, type PaymentRow, type UserRow } from "@/lib/data";
+import { apiFetch } from "@/lib/auth";
+import { downloadPaymentReceiptPdf, resolveReceiptLifecycle } from "@/lib/production-pdf";
+import { formatRwf, paymentMethodLabel, type LeaseRow, type PaymentRow, type UserRow } from "@/lib/data";
+
+interface EnrichedPayment extends PaymentRow {
+  lifecycle_status?: string;
+}
 
 export default function TenantReceiptsPage() {
   const { t, activeUser } = useAppContext();
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [payments, setPayments] = useState<EnrichedPayment[]>([]);
   const [leases, setLeases] = useState<LeaseRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeUser) return;
     let active = true;
     void Promise.all([
-      fetchRows<PaymentRow>("payments", { eq: { tenant_id: activeUser.id }, order: ["created_at", { ascending: false }] }),
-      fetchRows<LeaseRow>("leases", { limit: 500 }),
-      fetchRows<UserRow>("users", { limit: 500 }),
-    ]).then(([payResult, leaseResult, userResult]) => {
+      apiFetch<{ payments: EnrichedPayment[] }>("/api/payments"),
+      apiFetch<{ leases: LeaseRow[]; users: UserRow[] }>("/api/leases"),
+    ]).then(([payResult, leaseResult]) => {
       if (!active) return;
-      setPayments(payResult.rows);
-      setLeases(leaseResult.rows);
-      setUsers(userResult.rows);
-      setError(payResult.error ?? leaseResult.error ?? userResult.error);
+      setPayments(payResult.payments);
+      setLeases(leaseResult.leases);
+      setUsers(leaseResult.users);
+      setError(null);
+      setLoading(false);
+    }).catch((e) => {
+      if (!active) return;
+      setError(e instanceof Error ? e.message : "Could not load receipts.");
+      setLoading(false);
     });
     return () => { active = false; };
   }, [activeUser]);
 
-  const exportPdf = async (payment: PaymentRow) => {
+  const exportPdf = async (payment: EnrichedPayment) => {
     const lease = leases.find((l) => l.id === payment.lease_id) ?? null;
-    const tenant = users.find((u) => u.id === payment.tenant_id) ?? activeUser ?? null;
     const owner = users.find((u) => u.id === lease?.owner_id) ?? null;
-    await downloadPaymentReceiptPdf(payment, lease, tenant, owner);
+    await downloadPaymentReceiptPdf(payment, lease, activeUser, owner, window.location.origin, resolveReceiptLifecycle(payment));
   };
 
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("receipts.eyebrow")} title={t("receipts.title")} subtitle={t("receipts.subtitle")} />
-      {error && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} title="Notice" />}
 
-      {!payments.length ? (
+      {loading ? (
+        <p className="text-sm text-ink-muted">{t("common.loading")}…</p>
+      ) : !payments.length ? (
         <EmptyState
           title={t("empty.receipts")}
           body={t("empty.paymentsBody")}
@@ -59,25 +70,44 @@ export default function TenantReceiptsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {payments.map((payment) => {
             const lease = leases.find((l) => l.id === payment.lease_id);
-            const total = (lease?.monthly_rent_rwf ?? 0) + (lease?.service_charge_rwf ?? 0) + (payment.platform_fee_rwf || 2000);
+            const lifecycle = resolveReceiptLifecycle(payment);
+            const rentAmount = Number(payment.rent_amount_paid_rwf ?? ((lease?.monthly_rent_rwf ?? 0) + (lease?.service_charge_rwf ?? 0)));
+            const total = Number(payment.total_paid_rwf ?? (rentAmount + (payment.platform_fee_rwf || 2000)));
+            const badgeClass =
+              lifecycle === "verified"
+                ? "bg-emerald-trust text-white"
+                : lifecycle === "rejected"
+                  ? "bg-red-600 text-white"
+                  : "bg-amber-500 text-obsidian";
+            const badgeText =
+              lifecycle === "verified"
+                ? "PAYMENT VERIFIED"
+                : lifecycle === "rejected"
+                  ? "NOT CONFIRMED"
+                  : "PENDING LANDLORD CONFIRMATION";
             return (
               <article key={payment.id} className="executive-card flex flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="font-mono text-[0.65rem] uppercase tracking-wider text-emerald-trust">{t("receipts.code")}</p>
+                    <p className="font-mono text-[0.65rem] uppercase tracking-wider text-ink-muted">{t("receipts.code")}</p>
                     <h2 className="mt-1 font-mono text-base font-bold text-ink">{payment.receipt_code}</h2>
                   </div>
-                  <span className="rounded-full border border-emerald-trust/40 bg-accent-soft/60 px-2.5 py-1 text-[0.65rem] font-bold uppercase text-emerald-trust">
-                    {payment.status}
-                  </span>
+                  <span className={`rounded-full px-2.5 py-1 text-[0.6rem] font-bold ${badgeClass}`}>{badgeText}</span>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
                   <div><dt className="text-ink-muted">{t("receipts.date")}</dt><dd className="mt-0.5 font-mono font-semibold text-ink">{(payment.paid_at ?? payment.created_at).slice(0, 10)}</dd></div>
-                  <div><dt className="text-ink-muted">{t("receipts.method")}</dt><dd className="mt-0.5 font-semibold text-ink uppercase">{payment.payment_method}</dd></div>
-                  <div><dt className="text-ink-muted">{t("receipts.baseRent")}</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(lease?.monthly_rent_rwf ?? 0)}</dd></div>
+                  <div><dt className="text-ink-muted">{t("receipts.method")}</dt><dd className="mt-0.5 font-semibold text-ink">{paymentMethodLabel(payment.payment_method)}</dd></div>
+                  <div><dt className="text-ink-muted">Rent + service</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(rentAmount)}</dd></div>
                   <div><dt className="text-ink-muted">{t("receipts.verificationFee")}</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(payment.platform_fee_rwf || 2000)}</dd></div>
                   <div className="col-span-2"><dt className="text-ink-muted">{t("pay.total")}</dt><dd className="mt-0.5 font-display text-lg font-extrabold text-emerald-trust">{formatRwf(total)}</dd></div>
                 </dl>
+                <p className="mt-3 text-[0.68rem] text-ink-muted">
+                  {lifecycle === "verified"
+                    ? "Counted toward your Trust Score."
+                    : lifecycle === "rejected"
+                      ? "Landlord could not confirm these funds. Not counted toward your score."
+                      : "Submitted, awaiting confirmation. Not counted toward your score yet."}
+                </p>
                 <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
                   <button
                     type="button"
@@ -85,7 +115,7 @@ export default function TenantReceiptsPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-3.5 py-2 text-xs font-semibold text-white"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {t("receipts.downloadPdf")}
+                    {lifecycle === "verified" ? t("receipts.downloadPdf") : "Download pending slip PDF"}
                   </button>
                   <Link
                     href={`/verify/${payment.receipt_code}`}

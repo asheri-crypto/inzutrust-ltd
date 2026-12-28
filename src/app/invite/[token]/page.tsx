@@ -1,172 +1,216 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Share2 } from "lucide-react";
-import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
-import { ShareLinks } from "@/components/ShareLinks";
+import { CheckCircle2, Home, LogIn, ShieldCheck, UserPlus } from "lucide-react";
+import { ErrorBanner } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import {
-  fetchRows,
-  formatRwf,
-  insertRow,
-  makeCode,
-  updateRow,
-  type LeaseRow,
-  type TenantInvitationRow,
-  type UnitRow,
-} from "@/lib/data";
+import { apiFetch } from "@/lib/auth";
+import { formatRwf, type LeaseRow } from "@/lib/data";
+
+interface InvitePublicPayload {
+  invitation: {
+    id: string;
+    invite_token: string;
+    status: string;
+    monthly_rent_rwf: number;
+    tenant_full_name: string;
+    tenant_phone_masked: string;
+    tenant_phone_last3: string;
+    tenant_national_id_masked: string;
+    owner_invite_code: string;
+    created_at: string;
+  };
+  terms: {
+    monthly_rent_rwf: number;
+    service_charge_rwf: number;
+    deposit_rwf: number;
+    due_day_of_month: number;
+    grace_period_days: number;
+    advance_months: number;
+    start_date: string;
+    end_date: string;
+  };
+  unit: { unit_number: string; unit_type: string | null; status: string } | null;
+  property: { building_name: string; district: string; sector: string } | null;
+  owner: { full_name: string; phone: string };
+}
 
 export default function InviteTokenPage({ params }: { params: Promise<{ token: string }> }) {
-  const { t, activeUser } = useAppContext();
-  const [token, setToken] = useState<string>("");
-  const [invitation, setInvitation] = useState<TenantInvitationRow | null>(null);
-  const [unit, setUnit] = useState<UnitRow | null>(null);
+  const { token } = use(params);
+  const { session, activeUser, logout, refresh } = useAppContext();
+  const [data, setData] = useState<InvitePublicPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [acceptedLease, setAcceptedLease] = useState<LeaseRow | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const { token: resolved } = await params;
-      if (!active) return;
-      setToken(resolved);
-      const { rows, error: fetchError } = await fetchRows<TenantInvitationRow>("tenant_invitations", {
-        eq: { invite_token: resolved },
-        limit: 1,
+    void fetch(`/api/invites/${encodeURIComponent(token)}`, { cache: "no-store" })
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || "Invitation not found.");
+        if (active) setData(body as InvitePublicPayload);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load invitation.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-      if (!active) return;
-      setInvitation(rows[0] ?? null);
-      setError(fetchError);
-      if (rows[0]) {
-        const unitRes = await fetchRows<UnitRow>("units", { eq: { id: rows[0].unit_id }, limit: 1 });
-        if (active) setUnit(unitRes.rows[0] ?? null);
-      }
-    })();
     return () => { active = false; };
-  }, [params]);
+  }, [token]);
 
-  const accept = async () => {
-    if (!invitation || !activeUser || activeUser.owner_invite_code) return;
-    setBusy(true);
-    const today = new Date();
-    const end = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
-    const { row: lease, error: leaseError } = await insertRow<LeaseRow>("leases", {
-      owner_id: invitation.owner_id,
-      tenant_id: activeUser.id,
-      unit_id: invitation.unit_id,
-      business_name: null,
-      lease_ref: makeCode("LS", 6),
-      status: "active",
-      due_day_of_month: 5,
-      grace_period_days: 3,
-      advance_months: 0,
-      monthly_rent_rwf: invitation.monthly_rent_rwf,
-      service_charge_rwf: unit?.service_charge_rwf ?? 0,
-      deposit_rwf: invitation.monthly_rent_rwf,
-      start_date: today.toISOString().slice(0, 10),
-      end_date: end.toISOString().slice(0, 10),
-      tenant_signed_at: new Date().toISOString(),
-      owner_signed_at: null,
-    });
-    setBusy(false);
-    if (leaseError || !lease) { setError(leaseError ?? "Could not accept invitation."); return; }
-    await updateRow<TenantInvitationRow>("tenant_invitations", invitation.id, {
-      status: "registered",
-      tenant_phone: activeUser.phone,
-      tenant_national_id: activeUser.national_id,
-    });
-    setInvitation({ ...invitation, status: "registered" });
-    setNotice(`${t("invite.complete")} · ${lease.lease_ref}`);
+  const acceptInvite = async () => {
+    setAccepting(true);
+    setError(null);
+    setAuthErrorCode(null);
+    try {
+      const res = await apiFetch<{ lease: LeaseRow }>(`/api/invites/${encodeURIComponent(token)}/accept`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setAcceptedLease(res.lease);
+      refresh();
+    } catch (e) {
+      const status = (e as { status?: number } | null)?.status ?? null;
+      setAuthErrorCode(status);
+      setError(e instanceof Error ? e.message : "Could not accept invitation.");
+    } finally {
+      setAccepting(false);
+    }
   };
 
-  return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink">
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {t("invite.backGateway")}
-          </Link>
-          <span className="font-mono text-[0.65rem] uppercase tracking-wider text-emerald-trust">{t("invite.eyebrow")}</span>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
-        <PageHeader eyebrow={t("invite.eyebrow")} title={t("invite.title")} subtitle={t("invite.subtitle")} />
-        {error && <ErrorBanner message={error} />}
-        {notice && (
-          <div className="mb-5 rounded-xl border border-emerald-trust/40 bg-accent-soft/60 p-4 text-sm font-semibold text-emerald-trust">
-            <CheckCircle2 className="mr-2 inline h-4 w-4" />
-            {notice} · <Link href="/tenant" className="underline">{t("invite.goToPassport")} →</Link>
-          </div>
-        )}
+  const isConfirmed = acceptedLease !== null || data?.invitation.status === "confirmed";
+  const nextParam = encodeURIComponent(`/invite/${token}`);
 
-        {!invitation ? (
-          <EmptyState title={t("invite.invalidTitle")} body={t("invite.invalidBody")} action={
-            <Link href="/" className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">{t("invite.backGateway")}</Link>
-          } />
+  return (
+    <main className="min-h-screen bg-canvas px-4 py-10 text-ink">
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-6 flex items-center justify-between">
+          <Link href="/" className="font-display text-lg font-extrabold tracking-tight text-emerald-trust">INZUTRUST</Link>
+          <Link href="/verify" className="text-xs font-semibold text-emerald-trust underline">Public verification</Link>
+        </div>
+
+        {loading ? (
+          <div className="executive-card p-8 text-sm text-ink-muted">Loading secure lease invitation…</div>
+        ) : !data ? (
+          <div className="executive-card space-y-4 p-8 text-center">
+            <h1 className="font-display text-xl font-bold text-ink">Invitation unavailable</h1>
+            <p className="text-sm text-ink-muted">{error ?? "This invitation link is invalid or has been withdrawn."}</p>
+            <Link href="/" className="inline-flex rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">Back to home</Link>
+          </div>
         ) : (
           <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <StatCard label={t("invite.tokenLabel")} value={invitation.invite_token} />
-              <StatCard label={t("invite.rentLabel")} value={formatRwf(invitation.monthly_rent_rwf)} accent="gold" />
-              <StatCard label={t("owner3.status")} value={invitation.status} accent="neutral" />
-            </div>
+            <section className="executive-card p-6 sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-xs font-bold uppercase tracking-wider text-emerald-trust">Secure lease invitation</p>
+                  <h1 className="mt-1 font-display text-2xl font-extrabold text-ink">
+                    {data.property?.building_name ?? "Rental Property"} · Unit {data.unit?.unit_number ?? "—"}
+                  </h1>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    {data.property ? `${data.property.district} · ${data.property.sector}` : ""}
+                    {data.unit?.unit_type ? ` · ${data.unit.unit_type}` : ""}
+                  </p>
+                </div>
+                <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${isConfirmed ? "bg-emerald-trust text-white" : "bg-amber-500 text-obsidian"}`}>
+                  {isConfirmed ? "Accepted" : data.invitation.status.replace(/_/g, " ")}
+                </span>
+              </div>
 
-            <section className="executive-card p-5 sm:p-6">
-              <h2 className="font-display text-base font-bold text-ink">{t("invite.detailsAccurate")}</h2>
-              <dl className="mt-4 grid gap-4 text-xs sm:grid-cols-2">
-                <div><dt className="text-ink-muted">{t("invite.ownerLabel")}</dt><dd className="mt-1 font-mono font-bold text-ink">{invitation.owner_invite_code}</dd></div>
-                <div><dt className="text-ink-muted">{t("invite.unitLabel")}</dt><dd className="mt-1 font-mono text-ink">{unit?.unit_number ?? invitation.unit_id}</dd></div>
-                <div><dt className="text-ink-muted">{t("auth.phone")}</dt><dd className="mt-1 font-mono text-ink">{invitation.tenant_phone}</dd></div>
-                <div><dt className="text-ink-muted">{t("auth.nationalId")}</dt><dd className="mt-1 font-mono text-ink">{invitation.tenant_national_id}</dd></div>
+              <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-line bg-surface-muted/40 p-4 text-xs">
+                  <p className="text-ink-muted">Landlord</p>
+                  <p className="mt-1 font-display text-base font-bold text-ink">{data.owner.full_name}</p>
+                  <p className="mt-0.5 font-mono text-ink-muted">{data.owner.phone}</p>
+                  <p className="mt-2 text-[0.65rem] text-ink-muted">Invite code: {data.invitation.owner_invite_code}</p>
+                </div>
+                <div className="rounded-xl border border-line bg-surface-muted/40 p-4 text-xs">
+                  <p className="text-ink-muted">Invited tenant</p>
+                  <p className="mt-1 font-display text-base font-bold text-ink">{data.invitation.tenant_full_name}</p>
+                  <p className="mt-0.5 font-mono text-ink-muted">{data.invitation.tenant_phone_masked}</p>
+                  <p className="mt-0.5 font-mono text-ink-muted">NID: {data.invitation.tenant_national_id_masked}</p>
+                </div>
+              </div>
+
+              <h2 className="mt-6 font-display text-base font-bold text-ink">Lease terms offered</h2>
+              <dl className="mt-3 grid grid-cols-2 gap-3 rounded-2xl border border-line bg-surface-muted/30 p-4 text-xs sm:grid-cols-3">
+                <div><dt className="text-ink-muted">Monthly rent</dt><dd className="mt-1 font-mono text-base font-bold text-emerald-trust">{formatRwf(data.terms.monthly_rent_rwf)}</dd></div>
+                <div><dt className="text-ink-muted">Service charge</dt><dd className="mt-1 font-mono font-semibold text-ink">{formatRwf(data.terms.service_charge_rwf)}</dd></div>
+                <div><dt className="text-ink-muted">Security deposit</dt><dd className="mt-1 font-mono font-semibold text-ink">{formatRwf(data.terms.deposit_rwf)}</dd></div>
+                <div><dt className="text-ink-muted">Rent due day</dt><dd className="mt-1 font-semibold text-ink">Day {data.terms.due_day_of_month} of each month</dd></div>
+                <div><dt className="text-ink-muted">Grace period</dt><dd className="mt-1 font-semibold text-ink">{data.terms.grace_period_days} days</dd></div>
+                <div><dt className="text-ink-muted">Advance months</dt><dd className="mt-1 font-semibold text-ink">{data.terms.advance_months} month(s)</dd></div>
+                <div className="col-span-2"><dt className="text-ink-muted">Lease period</dt><dd className="mt-1 font-semibold text-ink">{data.terms.start_date} → {data.terms.end_date}</dd></div>
+                <div><dt className="text-ink-muted">First month + fee</dt><dd className="mt-1 font-mono font-semibold text-ink">{formatRwf((data.terms.monthly_rent_rwf + data.terms.service_charge_rwf) * Math.max(1, data.terms.advance_months) + 2000)}</dd></div>
               </dl>
-              <p className="mt-4 rounded-xl border border-line bg-surface-muted/50 p-3 text-xs text-ink-muted">{t("invite.landlordNote")}</p>
 
-              <div className="mt-5 flex flex-wrap gap-2">
-                {invitation.status !== "registered" && (
-                  activeUser && !activeUser.owner_invite_code ? (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void accept()}
-                      className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      {busy ? t("common.loading") : t("invite.complete")}
-                    </button>
-                  ) : (
-                    <>
-                      <Link href={`/kyc?mode=register&role=tenant&owner=${encodeURIComponent(invitation.owner_invite_code)}`}
-                        className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">
-                        {t("auth.register")}
-                      </Link>
-                      <Link href="/kyc?mode=login&role=tenant"
-                        className="rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
-                        {t("auth.login")}
-                      </Link>
-                    </>
-                  )
-                )}
-                <Link href="/tenant" className="rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
-                  {t("invite.goToPassport")}
-                </Link>
+              <div className="mt-5 rounded-xl border border-emerald-trust/25 bg-accent-soft/30 p-4 text-xs leading-relaxed text-ink-muted">
+                <p className="flex items-center gap-2 font-semibold text-emerald-trust"><ShieldCheck className="h-4 w-4" /> How acceptance works</p>
+                <p className="mt-1.5">Accepting signs this lease digitally with both parties’ recorded consent and records your security deposit as <strong>Held Active</strong> in escrow tracking. You can download the full PDF lease and verify its QR code on INZUTRUST.</p>
               </div>
             </section>
 
-            <section className="executive-card p-5">
-              <div className="flex items-center gap-2">
-                <Share2 className="h-4 w-4 text-emerald-trust" />
-                <h2 className="font-display text-sm font-bold text-ink">{t("share.inviteTitle")}</h2>
-              </div>
-              <p className="mt-1 text-xs text-ink-muted">{t("owner.inviteHint")}</p>
-              <div className="mt-3">
-                <ShareLinks kind="invite" code={invitation.owner_invite_code} url={`${typeof window !== "undefined" ? window.location.origin : "https://inzutrust.rw"}/invite/${token}`} />
-              </div>
+            <section className="executive-card space-y-4 p-6">
+              {error && <ErrorBanner message={error} title={authErrorCode === 403 ? "Account mismatch" : "Action needed"} />}
+
+              {acceptedLease ? (
+                <div className="rounded-xl border border-emerald-trust/40 bg-accent-soft/50 p-5 text-center">
+                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-trust" />
+                  <h2 className="mt-2 font-display text-lg font-bold text-ink">Lease accepted &amp; signed</h2>
+                  <p className="mt-1 text-xs text-ink-muted">Lease reference <span className="font-mono font-bold text-ink">{acceptedLease.lease_ref}</span> is active.</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-3">
+                    <Link href="/checklist" className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">Open lease &amp; download PDF</Link>
+                    <Link href="/tenant" className="rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink">Go to my dashboard</Link>
+                  </div>
+                </div>
+              ) : isConfirmed ? (
+                <div className="rounded-xl border border-emerald-trust/40 bg-accent-soft/40 p-5 text-center">
+                  <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-trust" />
+                  <p className="mt-2 font-semibold text-ink">This invitation has already been accepted.</p>
+                  <Link href="/checklist" className="mt-3 inline-flex rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">View my leases</Link>
+                </div>
+              ) : !session ? (
+                <div className="space-y-3">
+                  <p className="text-sm font-semibold text-ink">Sign in to review and accept this invitation</p>
+                  <p className="text-xs text-ink-muted">
+                    For your security, only the account registered with the invited phone number (ending in <strong>{data.invitation.tenant_phone_last3}</strong>) can accept this lease. Phone verification (OTP) is required.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <Link href={`/kyc?mode=login&next=${nextParam}`} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">
+                      <LogIn className="h-3.5 w-3.5" /> Log in to accept
+                    </Link>
+                    <Link href={`/kyc?mode=register&role=tenant&next=${nextParam}`} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
+                      <UserPlus className="h-3.5 w-3.5 text-emerald-trust" /> Create tenant account
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-ink-muted">
+                    Signed in as <strong className="text-ink">{activeUser?.full_name}</strong> ({activeUser?.phone}).
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" disabled={accepting} onClick={() => void acceptInvite()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-trust px-5 py-3 text-sm font-semibold text-white hover:bg-[#0B7F75] disabled:opacity-50">
+                      <Home className="h-4 w-4" /> {accepting ? "Signing lease…" : "Accept terms & sign lease"}
+                    </button>
+                    {(authErrorCode === 401 || authErrorCode === 403) && (
+                      <button type="button" onClick={() => { logout(); }}
+                        className="rounded-xl border border-line bg-surface px-4 py-3 text-xs font-semibold text-ink">
+                        Switch account / log out
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
