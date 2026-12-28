@@ -2,166 +2,168 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, Download, ShieldAlert } from "lucide-react";
-import { QrVerifyIcon, VerifiedSealIcon } from "@/components/Icons";
-import { InzuTrustLogo } from "@/components/InzuTrustLogo";
+import { CheckCircle2, Download, QrCode, ShieldCheck } from "lucide-react";
+import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { downloadReceiptPdf } from "@/lib/receiptPdf";
-import { formatRwf, getReceiptByCode, type PaymentRecord } from "@/lib/store";
+import { downloadPaymentReceiptPdf } from "@/lib/production-pdf";
+import { fetchRows, formatRwf, type LeaseRow, type PaymentRow, type SupportTicketRow, type TrustScoreRow, type UserRow } from "@/lib/data";
 
-export default function PublicVerifyPage() {
-  const params = useParams<{ code: string }>();
-  const code = Array.isArray(params?.code) ? params.code[0] : params?.code ?? "";
-  const { t, language } = useAppContext();
-  const [receipt, setReceipt] = useState<PaymentRecord | undefined>();
-  const [checked, setChecked] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState("");
-  const [origin, setOrigin] = useState("https://inzutrust.rw");
+interface VerificationResult {
+  kind: string;
+  reference: string;
+  issuedTo: string;
+  issuedAt: string;
+  amount: string;
+  method: string;
+  payment?: PaymentRow;
+  lease?: LeaseRow;
+}
+
+export default function VerifyCodePage({ params }: { params: Promise<{ code: string }> }) {
+  const { t } = useAppContext();
+  const [result, setResult] = useState<VerificationResult | null>(null);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => {
+    void (async () => {
+      const { code: resolved } = await params;
       if (!active) return;
-      setReceipt(getReceiptByCode(code));
-      setChecked(true);
-      if (typeof window !== "undefined") setOrigin(window.location.origin);
-    });
-    return () => {
-      active = false;
-    };
-  }, [code]);
+      setLoading(true);
+      const [payRes, leaseRes, scoreRes, ticketRes, userRes] = await Promise.all([
+        fetchRows<PaymentRow>("payments", { eq: { receipt_code: resolved }, limit: 1 }),
+        fetchRows<LeaseRow>("leases", { eq: { lease_ref: resolved }, limit: 1 }),
+        fetchRows<TrustScoreRow>("trust_scores", { eq: { passport_code: resolved }, limit: 1 }),
+        fetchRows<SupportTicketRow>("support_tickets", { eq: { subject: resolved }, limit: 1 }),
+        fetchRows<UserRow>("users", { limit: 500 }),
+      ]);
+      if (!active) return;
+      setUsers(userRes.rows);
+      setError(payRes.error ?? leaseRes.error ?? scoreRes.error ?? ticketRes.error ?? userRes.error);
+      const nameOf = (id: string) => userRes.rows.find((u) => u.id === id)?.full_name ?? id;
 
-  useEffect(() => {
-    if (!receipt) return;
-    let active = true;
-    const verifyUrl = `${origin}/verify/${encodeURIComponent(receipt.code)}`;
-    void import("qrcode").then(({ default: QRCode }) =>
-      QRCode.toDataURL(verifyUrl, {
-        width: 260,
-        margin: 1,
-        color: { dark: "#0D9488", light: "#FFFFFF" },
-      }),
-    ).then((url) => {
-      if (active) setQrDataUrl(url);
-    }).catch(() => {
-      if (active) setQrDataUrl("");
-    });
-    return () => {
-      active = false;
-    };
-  }, [receipt, origin]);
+      if (payRes.rows[0]) {
+        const payment = payRes.rows[0];
+        const lease = leaseRes.rows.find((l) => l.id === payment.lease_id) ?? null;
+        setResult({
+          kind: "Verified Rent Receipt",
+          reference: payment.receipt_code,
+          issuedTo: nameOf(payment.tenant_id),
+          issuedAt: payment.paid_at ?? payment.created_at,
+          amount: formatRwf((lease?.monthly_rent_rwf ?? 0) + (lease?.service_charge_rwf ?? 0) + payment.platform_fee_rwf),
+          method: payment.payment_method.toUpperCase(),
+          payment,
+          lease: lease ?? undefined,
+        });
+      } else if (leaseRes.rows[0]) {
+        const lease = leaseRes.rows[0];
+        setResult({
+          kind: "Verified Digital Lease",
+          reference: lease.lease_ref,
+          issuedTo: nameOf(lease.tenant_id),
+          issuedAt: lease.created_at,
+          amount: formatRwf(lease.monthly_rent_rwf + lease.service_charge_rwf),
+          method: `Due day ${lease.due_day_of_month} · ${lease.grace_period_days}d grace`,
+          lease,
+        });
+      } else if (scoreRes.rows[0]) {
+        const score = scoreRes.rows[0];
+        setResult({
+          kind: "Verified Trust Passport",
+          reference: score.passport_code,
+          issuedTo: nameOf(score.user_id),
+          issuedAt: score.updated_at,
+          amount: `${score.total_score} / 1000`,
+          method: score.tier,
+        });
+      } else if (ticketRes.rows[0]) {
+        const ticket = ticketRes.rows[0];
+        let total = "-";
+        try {
+          const payload = JSON.parse(ticket.description ?? "{}") as { total_rwf?: number };
+          if (typeof payload.total_rwf === "number") total = formatRwf(payload.total_rwf);
+        } catch { /* ignore */ }
+        setResult({
+          kind: `Verified ${ticket.category.replace("_", " ")}`,
+          reference: ticket.subject,
+          issuedTo: nameOf(ticket.user_id),
+          issuedAt: ticket.created_at,
+          amount: total,
+          method: ticket.status.toUpperCase(),
+        });
+      } else {
+        setResult(null);
+      }
+      setLoading(false);
+    })();
+    return () => { active = false; };
+  }, [params]);
 
-  const locale = { kiny: "rw", eng: "en-GB", fre: "fr-FR", kisw: "sw-TZ" }[language] ?? "en-GB";
+  const downloadPdf = async () => {
+    if (!result?.payment) return;
+    const tenant = users.find((u) => u.id === result.payment!.tenant_id) ?? null;
+    const owner = users.find((u) => u.id === result.lease?.owner_id) ?? null;
+    await downloadPaymentReceiptPdf(result.payment, result.lease ?? null, tenant, owner);
+  };
 
   return (
-    <div className="min-h-screen bg-canvas px-4 py-8 text-ink sm:px-6">
-      <div className="mx-auto w-full max-w-3xl">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" aria-label="INZUTRUST LTD home">
-            <InzuTrustLogo tone="auto" size="md" />
-          </Link>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {t("verify.backHome")}
-          </Link>
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <Link href="/" className="text-xs font-semibold text-ink-muted hover:text-ink">← {t("verify.backHome")}</Link>
+          <span className="font-mono text-[0.65rem] uppercase tracking-wider text-emerald-trust">{t("verify.eyebrow")}</span>
         </div>
+      </header>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+        <PageHeader eyebrow={t("verify.eyebrow")} title={t("verify.seal")} subtitle={t("verify.sealSub")} />
+        {error && <ErrorBanner message={error} />}
 
-        <p className="font-mono text-[0.68rem] uppercase tracking-[0.2em] text-emerald-trust">
-          {t("verify.eyebrow")}
-        </p>
-
-        {!checked ? (
-          <div className="executive-card mt-4 p-8 text-center text-sm text-ink-muted">
-            {t("common.loading")}
-          </div>
-        ) : !receipt ? (
-          <div className="executive-card mt-4 p-8">
-            <div className="flex items-center gap-3 text-champagne">
-              <ShieldAlert className="h-7 w-7" />
-              <h1 className="font-display text-2xl font-extrabold text-ink">
-                {t("verify.invalidTitle")}
-              </h1>
-            </div>
-            <p className="mt-3 text-sm text-ink-muted">{t("verify.invalidBody")}</p>
-            <p className="mt-4 font-mono text-xs text-ink-muted">Code: {code}</p>
-          </div>
+        {loading ? (
+          <p className="executive-card p-8 text-center text-sm text-ink-muted">{t("common.loading")}…</p>
+        ) : !result ? (
+          <EmptyState title={t("verify.invalidTitle")} body={t("verify.invalidBody")} action={
+            <Link href="/" className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">{t("verify.checkAnother")}</Link>
+          } />
         ) : (
-          <div className="executive-card mt-4 overflow-hidden p-0">
-            {/* Large Emerald Teal authenticity seal */}
-            <div className="border-b-4 border-emerald-trust bg-emerald-trust px-6 py-8 text-center text-white">
-              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-2 border-white/70 bg-white/10">
-                <VerifiedSealIcon size={48} className="text-white" />
+          <section className="executive-card p-6 sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-emerald-trust">
+                  <CheckCircle2 className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-emerald-trust">{t("verify.verifiedNow")}</p>
+                  <h2 className="mt-1 font-display text-xl font-extrabold text-ink">{result.kind}</h2>
+                </div>
               </div>
-              <h1 className="mt-4 font-display text-xl font-extrabold tracking-[0.02em] sm:text-2xl">
-                {t("verify.seal")}
-              </h1>
-              <p className="mt-2 text-sm text-emerald-50">{t("verify.sealSub")}</p>
-              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 font-mono text-[0.65rem] uppercase tracking-wider">
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                {t("verify.verifiedNow")}
-              </p>
+              <span className="flex h-16 w-16 items-center justify-center rounded-xl border border-line bg-surface-muted text-emerald-trust">
+                <QrCode className="h-9 w-9" />
+              </span>
             </div>
-
-            <div className="grid gap-6 p-6 sm:grid-cols-[minmax(0,1fr)_210px]">
-              <div>
-                <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
-                  {t("verify.details")}
-                </h2>
-                <dl className="mt-4 divide-y divide-line text-sm">
-                  {[
-                    [t("verify.receiptCode"), receipt.code, true],
-                    [t("verify.issuedTo"), receipt.tenant_name, false],
-                    [t("verify.collectedBy"), receipt.owner_name, false],
-                    [t("verify.amount"), formatRwf(receipt.amount_rwf), true],
-                    [t("verify.issuedAt"), new Date(receipt.created_at).toLocaleString(locale), false],
-                    [t("verify.method"), receipt.method.toUpperCase(), true],
-                    [t("receipts.status"), "VERIFIED", true],
-                  ].map(([label, value, mono]) => (
-                    <div key={String(label)} className="flex items-center justify-between gap-3 py-3">
-                      <dt className="text-ink-muted">{String(label)}</dt>
-                      <dd
-                        className={`text-right font-semibold ${mono ? "font-mono text-emerald-trust" : "text-ink"}`}
-                      >
-                        {String(value)}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void downloadReceiptPdf(
-                      receipt,
-                      `${origin}/verify/${encodeURIComponent(receipt.code)}`,
-                    )
-                  }
-                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0B7F75]"
-                >
+            <p className="mt-4 font-mono text-sm font-bold text-emerald-trust">{result.reference}</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <StatCard label={t("verify.issuedTo")} value={result.issuedTo} />
+              <StatCard label={t("verify.issuedAt")} value={result.issuedAt.slice(0, 10)} accent="neutral" />
+              <StatCard label={t("verify.amount")} value={result.amount} accent="gold" />
+              <StatCard label={t("verify.method")} value={result.method} accent="neutral" />
+            </div>
+            <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+              {result.payment && (
+                <button type="button" onClick={() => void downloadPdf()} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">
                   <Download className="h-3.5 w-3.5" />
                   {t("verify.downloadPdf")}
                 </button>
-              </div>
-
-              <div className="flex flex-col items-center rounded-2xl border border-line bg-white p-4">
-                <QrVerifyIcon size={20} />
-                {qrDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={qrDataUrl} alt="Official verification QR" className="mt-2 h-40 w-40" />
-                ) : (
-                  <div className="mt-2 h-40 w-40" />
-                )}
-                <p className="mt-2 text-center text-[0.68rem] font-semibold text-ink-muted">
-                  {t("verify.qrCaption")}
-                </p>
-              </div>
+              )}
+              <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                <ShieldCheck className="h-4 w-4 text-emerald-trust" />
+                {t("verify.qrCaption")}
+              </span>
             </div>
-          </div>
+          </section>
         )}
-      </div>
+      </main>
     </div>
   );
 }

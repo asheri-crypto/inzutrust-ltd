@@ -1,4 +1,4 @@
-import { DashboardView } from "@/components/DashboardView";
+import { redirect } from "next/navigation";
 
 export default async function DashboardSectionPage({
   params,
@@ -6,5 +6,5 @@ export default async function DashboardSectionPage({
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
-  return <DashboardView section={section} />;
+  redirect(section.startsWith("owner") ? "/owner" : "/tenant");
 }
