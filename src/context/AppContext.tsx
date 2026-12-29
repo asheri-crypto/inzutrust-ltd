@@ -29,7 +29,7 @@ type DataSource = "supabase" | "error";
 interface AppContextValue {
   language: Language;
   setLanguage: (language: Language) => void;
-  t: (key: TranslationKey) => string;
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
@@ -186,14 +186,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const verifyOtp = useCallback(async (phone: string, code: string) => {
     const res = await verifyLoginOtp(phone, code);
-    if (res.error || !res.session) return { error: res.error ?? "Verification failed." };
+    if (res.error || !res.session) return { error: res.error ?? translate(language, "ui.err.verifyFailed") };
     setSession(res.session);
     setActiveUser(res.user ?? null);
     setActiveScore(res.score ?? null);
     setKycVerifiedState(true);
     setRefreshEpoch((n) => n + 1);
     return { error: null, role: res.session.role, user: res.user ?? null };
-  }, []);
+  }, [language]);
 
   const register = useCallback(async (input: RegisterInput) => {
     const result = await registerAccount(input);
@@ -248,7 +248,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const role = activeUser ? userRole(activeUser) : session?.role ?? "tenant";
-  const t = useCallback((key: TranslationKey) => translate(language, key), [language]);
+  const t = useCallback(
+    (key: TranslationKey, vars?: Record<string, string | number>) => translate(language, key, vars),
+    [language],
+  );
 
   const value = useMemo<AppContextValue>(
     () => ({

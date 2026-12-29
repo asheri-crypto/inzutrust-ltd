@@ -39,11 +39,11 @@ export default function OwnerReportsPage() {
       setLoading(false);
     }).catch((e) => {
       if (!active) return;
-      setError(e instanceof Error ? e.message : "Could not load report data.");
+      setError(e instanceof Error ? e.message : t("ui.err.loadReport"));
       setLoading(false);
     });
     return () => { active = false; };
-  }, [activeUser]);
+  }, [activeUser, t]);
 
   const verifiedRevenue = payments.reduce(
     (sum, p) => sum + (Number(p.rent_amount_paid_rwf) || 0),
@@ -62,10 +62,10 @@ export default function OwnerReportsPage() {
         return {
           date: p.paid_at ?? p.created_at,
           reference: p.receipt_code,
-          tenant: users.find((u) => u.id === p.tenant_id)?.full_name ?? "Tenant",
+          tenant: users.find((u) => u.id === p.tenant_id)?.full_name ?? t("ui.doc.tenant"),
           property: `${prop?.building_name ?? "Unit"} ${unit?.unit_number ?? ""} · ${lease?.lease_ref ?? "-"}`,
           amount_rwf: Number(p.rent_amount_paid_rwf) || 0,
-          status: "PAYMENT VERIFIED",
+          status: t("ui.status.paymentVerified"),
         };
       }),
       window.location.origin,
@@ -92,19 +92,19 @@ export default function OwnerReportsPage() {
           </button>
         }
       />
-      {error && <ErrorBanner message={error} title="Notice" />}
+      {error && <ErrorBanner message={error} title={t("ui.common.notice")} />}
       {issuedCode && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-3 text-xs font-semibold text-emerald-trust">
-          <span>Verified report {issuedCode} downloaded — QR resolves to this exact snapshot.</span>
+          <span>{t("ui.reports.verifiedReport", { code: issuedCode })}</span>
           <Link href={`/verify/${issuedCode}`} className="inline-flex items-center gap-1 underline">
-            <QrCode className="h-3.5 w-3.5" /> Verify online →
+            <QrCode className="h-3.5 w-3.5" /> {t("ui.checklist.verifyOnline")}
           </Link>
         </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label={t("reports.annualRevenue")} value={formatRwf(verifiedRevenue)} hint="Verified rent + service only" />
-        <StatCard label={t("reports.arrears")} value={String(arrears.length)} accent="gold" hint="Active leases with no verified rent" />
+        <StatCard label={t("reports.annualRevenue")} value={formatRwf(verifiedRevenue)} hint={t("ui.reports.revenueHint")} />
+        <StatCard label={t("reports.arrears")} value={String(arrears.length)} accent="gold" hint={t("ui.reports.arrearsHint")} />
         <StatCard label={t("reports.tenant")} value={String(leases.length)} accent="neutral" />
       </div>
 
@@ -121,7 +121,7 @@ export default function OwnerReportsPage() {
                 <th className="py-2 pr-3">{t("receipts.code")}</th>
                 <th className="py-2 pr-3">{t("receipts.date")}</th>
                 <th className="py-2 pr-3">{t("reports.tenant")}</th>
-                <th className="py-2 pr-3">Lease</th>
+                <th className="py-2 pr-3">{t("ui.common.lease")}</th>
                 <th className="py-2 pr-3">{t("receipts.status")}</th>
                 <th className="py-2 text-right">{t("receipts.amount")}</th>
               </tr>
@@ -133,9 +133,9 @@ export default function OwnerReportsPage() {
                   <tr key={p.id}>
                     <td className="py-2.5 pr-3 font-mono font-semibold text-ink">{p.receipt_code}</td>
                     <td className="py-2.5 pr-3 text-ink-muted">{(p.paid_at ?? p.created_at).slice(0, 10)}</td>
-                    <td className="py-2.5 pr-3 text-ink">{users.find((u) => u.id === p.tenant_id)?.full_name ?? "Tenant"}</td>
+                    <td className="py-2.5 pr-3 text-ink">{users.find((u) => u.id === p.tenant_id)?.full_name ?? t("ui.doc.tenant")}</td>
                     <td className="py-2.5 pr-3 font-mono text-ink-muted">{lease?.lease_ref ?? "-"}</td>
-                    <td className="py-2.5 pr-3 font-semibold uppercase text-emerald-trust">PAYMENT VERIFIED</td>
+                    <td className="py-2.5 pr-3 font-semibold uppercase text-emerald-trust">{t("ui.status.paymentVerified")}</td>
                     <td className="py-2.5 text-right font-mono text-ink">{formatRwf(Number(p.rent_amount_paid_rwf) || 0)}</td>
                   </tr>
                 );

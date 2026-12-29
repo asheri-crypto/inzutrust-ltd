@@ -148,9 +148,9 @@ export default function GatewayPage() {
             </div>
 
             <p className="mt-5 rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-muted">
-              Bank officer, landlord or institution?{" "}
+              {t("ui.home.verifyPrompt")}{" "}
               <Link href="/verify" className="font-semibold text-emerald-trust underline">
-                Verify any QR / document code publicly →
+                {t("ui.home.verifyLink")}
               </Link>
             </p>
           </div>

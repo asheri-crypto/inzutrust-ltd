@@ -1,3 +1,4 @@
+import type { TranslationKey } from "@/lib/i18n";
 import { getServerSupabase } from "@/lib/server/config";
 import { insertDoc, listDocs, updateDoc } from "@/lib/server/store";
 import { sendSms, smsProviderConfigured, type SmsSendResult } from "@/lib/server/sms";
@@ -22,6 +23,9 @@ export interface AppNotificationData {
   recipient_phone?: string;
   sms_sent?: boolean;
   read_at?: string | null;
+  title_key?: TranslationKey;
+  body_key?: TranslationKey;
+  vars?: Record<string, string>;
 }
 
 export async function notifyUser(input: {
@@ -32,6 +36,9 @@ export async function notifyUser(input: {
   href: string;
   sendSms?: boolean;
   dedupeKey?: string;
+  title_key?: TranslationKey;
+  body_key?: TranslationKey;
+  vars?: Record<string, string>;
 }): Promise<{ sms: SmsSendResult | null }> {
   const db = getServerSupabase();
   const { data: userRow } = await db.from("users").select("phone").eq("id", input.userId).maybeSingle();
@@ -65,6 +72,9 @@ export async function notifyUser(input: {
       recipient_phone: phone,
       sms_sent: smsResult?.sent ?? false,
       read_at: null,
+      ...(input.title_key ? { title_key: input.title_key } : {}),
+      ...(input.body_key ? { body_key: input.body_key } : {}),
+      ...(input.vars ? { vars: input.vars } : {}),
     },
   });
   return { sms: smsResult };

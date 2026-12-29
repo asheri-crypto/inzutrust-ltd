@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Building2, Plus } from "lucide-react";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
+import { statusTranslationKey } from "@/lib/ui-labels";
+import { unitTypeTranslationKey } from "@/lib/i18n";
 import { fetchRows, formatRwf, insertRow, type PropertyRow, type UnitRow } from "@/lib/data";
 
 const inputClass = "w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none";
@@ -73,7 +75,7 @@ export default function OwnerPropertiesPage() {
     setBusy(true);
     setError(null);
     if (form === "property" && activeUser) {
-      if (!sector.trim()) { setBusy(false); setError("Enter a sector name."); return; }
+      if (!sector.trim()) { setBusy(false); setError(t("ui.props.enterSector")); return; }
       const { error: insertError } = await insertRow<PropertyRow>("properties", {
         owner_id: activeUser.id,
         building_name: name.trim(),
@@ -123,13 +125,13 @@ export default function OwnerPropertiesPage() {
           </div>
         }
       />
-      {error && <ErrorBanner message={error} title="Notice" onRetry={() => void load()} />}
+      {error && <ErrorBanner message={error} title={t("ui.common.notice")} onRetry={() => void load()} />}
       {notice && <p className="mb-4 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-2.5 text-xs font-semibold text-emerald-trust">{notice}</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label={t("props.portfolio")} value={String(properties.length)} />
         <StatCard label={t("owner3.kpiUnits")} value={String(ownerUnits.length)} accent="gold" />
-        <StatCard label="Vacant monthly potential" value={formatRwf(expectedMonthly)} accent="neutral" />
+        <StatCard label={t("ui.props.vacantPotential")} value={formatRwf(expectedMonthly)} accent="neutral" />
       </div>
 
       {form !== "none" && (
@@ -142,12 +144,12 @@ export default function OwnerPropertiesPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className={labelClass}>{t("props.propertyName")}</label>
-                <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kacyiru Executive Apartments" className={inputClass} />
+                <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={t("ui.checklist.buildingExample")} className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Category</label>
+                <label className={labelClass}>{t("ui.checklist.category")}</label>
                 <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
-                  {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{t(c.value === "residential" ? "ui.owner.residential" : "ui.owner.commercial")}</option>)}
                 </select>
               </div>
               <div>
@@ -157,26 +159,26 @@ export default function OwnerPropertiesPage() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Sector</label>
-                <input required value={sector} onChange={(e) => setSector(e.target.value)} placeholder="e.g. Remera" className={inputClass} />
+                <label className={labelClass}>{t("ui.checklist.sector")}</label>
+                <input required value={sector} onChange={(e) => setSector(e.target.value)} placeholder={t("ui.checklist.sectorExample")} className={inputClass} />
               </div>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label className={labelClass}>Property</label>
+                <label className={labelClass}>{t("ui.checklist.property")}</label>
                 <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={inputClass}>
                   {properties.map((p) => <option key={p.id} value={p.id}>{p.building_name}</option>)}
                 </select>
               </div>
               <div>
                 <label className={labelClass}>{t("props.unitCode")}</label>
-                <input required value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder="e.g. A-04" className={inputClass} />
+                <input required value={unitCode} onChange={(e) => setUnitCode(e.target.value)} placeholder={t("ui.checklist.unitPlaceholder")} className={inputClass} />
               </div>
               <div>
                 <label className={labelClass}>{t("props.unitKind")}</label>
                 <select value={unitType} onChange={(e) => setUnitType(e.target.value)} className={inputClass}>
-                  {UNIT_TYPES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                  {UNIT_TYPES.map((u) => <option key={u.value} value={u.value}>{t(unitTypeTranslationKey(u.value))}</option>)}
                 </select>
               </div>
               <div>
@@ -216,7 +218,7 @@ export default function OwnerPropertiesPage() {
                   <div>
                     <h2 className="font-display text-lg font-bold text-ink">{property.building_name}</h2>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      {property.district} · {property.sector} · {property.property_category === "commercial" ? "Commercial" : "Residential"}
+                      {property.district} · {property.sector} · {property.property_category === "commercial" ? t("ui.owner.commercial") : t("ui.owner.residential")}
                     </p>
                   </div>
                 </div>
@@ -230,7 +232,7 @@ export default function OwnerPropertiesPage() {
                           <th className="py-2 pr-3">{t("props.unitCode")}</th>
                           <th className="py-2 pr-3">{t("props.unitKind")}</th>
                           <th className="py-2 pr-3">{t("owner3.rent")}</th>
-                          <th className="py-2 pr-3">Service</th>
+                          <th className="py-2 pr-3">{t("ui.props.service")}</th>
                           <th className="py-2 pr-3">{t("owner3.status")}</th>
                         </tr>
                       </thead>
@@ -241,7 +243,7 @@ export default function OwnerPropertiesPage() {
                             <td className="py-2.5 pr-3 capitalize text-ink-muted">{unit.unit_type ?? "-"}</td>
                             <td className="py-2.5 pr-3 font-mono text-ink">{formatRwf(unit.monthly_rent_rwf)}</td>
                             <td className="py-2.5 pr-3 font-mono text-ink">{formatRwf(unit.service_charge_rwf)}</td>
-                            <td className="py-2.5 uppercase text-emerald-trust">{unit.status}</td>
+                            <td className="py-2.5 uppercase text-emerald-trust">{t(statusTranslationKey(unit.status))}</td>
                           </tr>
                         ))}
                       </tbody>

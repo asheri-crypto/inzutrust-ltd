@@ -6,7 +6,9 @@ import { Database, LogOut, Send } from "lucide-react";
 import { FeeLedgerPanel } from "@/components/FeeLedgerPanel";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
-import { fetchRows, insertRow, makeCode, randomDigits, tierLabel, type HelpCategory, type SupportTicketRow } from "@/lib/data";
+import { statusTranslationKey, ticketCategoryTranslationKey } from "@/lib/ui-labels";
+import { fetchRows, insertRow, makeCode, randomDigits, type HelpCategory, type SupportTicketRow } from "@/lib/data";
+import { tierTranslationKey } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n";
 
 export default function SettingsPage() {
@@ -74,14 +76,14 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("settings.eyebrow")} title={t("settings.title")} subtitle={t("settings.subtitle")} />
-      {bannerError && <ErrorBanner message={bannerError} title="Notice" onRetry={refresh} />}
+      {bannerError && <ErrorBanner message={bannerError} title={t("ui.common.notice")} onRetry={refresh} />}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label={t("auth.signedInAs")} value={activeUser?.full_name ?? "-"} hint={`${activeUser?.phone ?? ""} · ${role === "owner" ? "Landlord" : "Tenant"}`} />
+        <StatCard label={t("auth.signedInAs")} value={activeUser?.full_name ?? "-"} hint={`${activeUser?.phone ?? ""} · ${role === "owner" ? t("ui.settings.landlord") : t("ui.settings.tenant")}`} />
         <StatCard
           label={t("score.currentScore")}
           value={activeScore ? `${activeScore.total_score}/100` : "-"}
-          hint={activeScore ? tierLabel(activeScore.tier, role === "owner") : ""}
+          hint={activeScore ? t(tierTranslationKey(activeScore.tier, role === "owner")) : ""}
           accent="gold"
         />
         <StatCard label={t("common.online")} value={dataSource === "supabase" ? t("common.online") : t("common.offline")} hint={t("live.hint")} accent="neutral" />
@@ -165,16 +167,16 @@ export default function SettingsPage() {
         <p className="mt-1 text-xs text-ink-muted">{t("settings.helpDesc")} Support tickets only — your personal help requests, separate from escrow and fee ledgers.</p>
         <form onSubmit={(e) => void submitTicket(e)} className="mt-4 space-y-3">
           <div>
-            <label htmlFor="help-category" className="mb-1 block text-xs font-semibold text-ink-muted">Ticket category</label>
+            <label htmlFor="help-category" className="mb-1 block text-xs font-semibold text-ink-muted">{t("ui.settings.ticketCategory")}</label>
             <select
               id="help-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as HelpCategory)}
               className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink"
             >
-              <option value="bug">Technical / app issue (bug)</option>
-              <option value="payment_issue">Payment or rent issue (payment_issue)</option>
-              <option value="score_dispute">Trust Score dispute (score_dispute)</option>
+              <option value="bug">{t("ui.settings.categoryBug")}</option>
+              <option value="payment_issue">{t("ui.settings.categoryPayment")}</option>
+              <option value="score_dispute">{t("ui.settings.categoryScore")}</option>
             </select>
           </div>
           <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t("settings.subject")}
@@ -198,10 +200,10 @@ export default function SettingsPage() {
                 <li key={tk.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                   <div>
                     <p className="font-semibold text-ink">{tk.subject}</p>
-                    <p className="mt-0.5 text-ink-muted">{tk.ticket_code} · {tk.category} · {tk.created_at.slice(0, 10)}</p>
+                    <p className="mt-0.5 text-ink-muted">{tk.ticket_code} · {t(ticketCategoryTranslationKey(tk.category))} · {tk.created_at.slice(0, 10)}</p>
                     {tk.description && <p className="mt-1 text-ink-muted">{tk.description}</p>}
                   </div>
-                  <span className="font-semibold uppercase text-emerald-trust">{tk.status}</span>
+                  <span className="font-semibold uppercase text-emerald-trust">{t(statusTranslationKey(tk.status))}</span>
                 </li>
               ))}
             </ul>

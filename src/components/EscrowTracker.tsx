@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
+import { statusTranslationKey } from "@/lib/ui-labels";
 import {
   ESCROW_STATUSES,
   getEscrowRecords,
@@ -46,12 +47,12 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
       status,
       note:
         status === "Refunded in Full"
-          ? "Security deposit refund confirmed by landlord."
+          ? t("ui.escrow.noteRefunded")
           : status === "Pending Move-Out Inspection"
             ? effectiveRole === "tenant"
-              ? "Move-out inspection requested by tenant."
-              : "Move-out inspection opened by landlord."
-            : "Deposit held securely under active lease.",
+              ? t("ui.escrow.noteInspectionTenant")
+              : t("ui.escrow.noteInspectionOwner")
+            : t("ui.escrow.noteHeld"),
     });
     setBusy(false);
     if (result.error) {
@@ -80,7 +81,7 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-champagne">
-            DEPOSIT CUSTODY · ESCROW LEDGER
+            {t("ui.escrow.eyebrow")}
           </p>
           <h2 className="mt-1 font-display text-lg font-bold text-ink">{t("escrow.title")}</h2>
           <p className="mt-1 text-xs text-ink-muted">{t("escrow.subtitle")}</p>
@@ -108,9 +109,9 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
               <div key={lease.id} className="rounded-xl border border-line bg-surface-muted/50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-mono text-xs font-bold text-ink">{lease.lease_ref} · {lease.status.toUpperCase()}</p>
+                    <p className="font-mono text-xs font-bold text-ink">{lease.lease_ref} · {t(statusTranslationKey(lease.status))}</p>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      Deposit {formatRwf(record?.deposit_rwf ?? lease.deposit_rwf)} · Status:{" "}
+                      {t("ui.escrow.depositStatus", { amount: formatRwf(record?.deposit_rwf ?? lease.deposit_rwf) })} {" "}
                       <strong className="text-emerald-trust">{t(STATUS_KEYS[currentStatus])}</strong>
                     </p>
                     {record?.note && <p className="mt-1 text-[0.7rem] text-ink-muted">{record.note}</p>}
@@ -142,10 +143,10 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
                           onClick={() => void update(lease, "Pending Move-Out Inspection")}
                           className="rounded-lg border border-champagne/50 bg-gold-soft/40 px-3 py-1.5 text-[0.68rem] font-semibold text-champagne"
                         >
-                          Request move-out inspection
+                          {t("ui.escrow.requestInspection")}
                         </button>
                       ) : (
-                        <span className="text-[0.68rem] font-semibold text-champagne">Awaiting landlord inspection & refund</span>
+                        <span className="text-[0.68rem] font-semibold text-champagne">{t("ui.escrow.awaitingInspection")}</span>
                       )}
                     </div>
                   )}

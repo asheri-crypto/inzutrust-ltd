@@ -30,9 +30,9 @@ export default function ChecklistPage() {
       setUsers(res.users);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load leases.");
+      setError(e instanceof Error ? e.message : t("ui.err.loadLeases"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!activeUser) return;
@@ -54,10 +54,10 @@ export default function ChecklistPage() {
     setError(null);
     try {
       await apiFetch("/api/leases/sign", { method: "POST", body: JSON.stringify({ lease_id: lease.id }) });
-      setNotice(`Signature recorded on ${lease.lease_ref}.`);
+      setNotice(t("ui.check.signatureRecorded", { lease: lease.lease_ref }));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not sign lease.");
+      setError(e instanceof Error ? e.message : t("ui.err.signLease"));
     } finally {
       setBusyId(null);
     }
@@ -68,7 +68,7 @@ export default function ChecklistPage() {
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("check.eyebrow")} title={t("check.title")} subtitle={t("check.subtitle")} />
-      {error && <ErrorBanner message={error} title="Notice" onRetry={() => void load()} />}
+      {error && <ErrorBanner message={error} title={t("ui.common.notice")} onRetry={() => void load()} />}
       {notice && <p className="mb-4 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-2.5 text-xs font-semibold text-emerald-trust">{notice}</p>}
       <GraceCountdownBanner lease={leases.find((l) => l.status === "active") ?? leases[0] ?? null} />
 
@@ -97,16 +97,16 @@ export default function ChecklistPage() {
                     <div>
                       <p className="font-mono text-sm font-bold text-ink">{lease.lease_ref}</p>
                       <p className="mt-1 text-xs font-semibold text-ink">
-                        {property?.building_name ?? "Property"} · Unit {unit?.unit_number ?? "-"} · {lease.status.toUpperCase()}
+                        {property?.building_name ?? t("ui.checklist.property")} · {t("ui.doc.unit", { code: unit?.unit_number ?? "-" })} · {t("ui.status.leaseActive")}
                       </p>
                       <p className="mt-1 text-xs text-ink-muted">
-                        {counterparty ? `${isTenantSide(lease) ? "Landlord" : "Tenant"}: ${counterparty.full_name}` : ""}
+                        {counterparty ? `${isTenantSide(lease) ? t("ui.doc.landlord") : t("ui.doc.tenant")}: ${counterparty.full_name}` : ""}
                       </p>
                       <p className="mt-1 text-xs text-ink-muted">
                         {t("check.startDate")}: {lease.start_date} · {t("check.endDate")}: {lease.end_date}
                       </p>
                       <p className="mt-1 text-xs text-ink-muted">
-                        {t("check.deposit")}: {formatRwf(lease.deposit_rwf)} · {t("owner3.rent")}: {formatRwf(lease.monthly_rent_rwf + lease.service_charge_rwf)} · Day {lease.due_day_of_month} (+{lease.grace_period_days}d grace)
+                        {t("check.deposit")}: {formatRwf(lease.deposit_rwf)} · {t("owner3.rent")}: {formatRwf(lease.monthly_rent_rwf + lease.service_charge_rwf)} · {t("ui.doc.dayPlusGrace", { day: lease.due_day_of_month, days: lease.grace_period_days })}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -118,7 +118,7 @@ export default function ChecklistPage() {
                           className="inline-flex items-center gap-1.5 rounded-xl bg-champagne px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
                         >
                           <PenLine className="h-3.5 w-3.5" />
-                          {busyId === lease.id ? "Signing…" : isTenantSide(lease) ? t("check.signTenant") : t("check.signOwner")}
+                          {busyId === lease.id ? t("ui.checklist.signing") : isTenantSide(lease) ? t("check.signTenant") : t("check.signOwner")}
                         </button>
                       )}
                       <button
@@ -133,16 +133,16 @@ export default function ChecklistPage() {
                         href={`/verify/${encodeURIComponent(lease.lease_ref)}`}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink"
                       >
-                        <QrCode className="h-3.5 w-3.5 text-emerald-trust" /> Verify online
+                        <QrCode className="h-3.5 w-3.5 text-emerald-trust" /> {t("ui.checklist.verifyOnline")}
                       </Link>
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-[0.66rem]">
                     <span className={`rounded-full border px-2.5 py-1 font-semibold ${lease.owner_signed_at ? "border-emerald-trust/40 bg-accent-soft/50 text-emerald-trust" : "border-line bg-surface text-ink-muted"}`}>
-                      {t("check.signedByOwner")}: {lease.owner_signed_at ? new Date(lease.owner_signed_at).toLocaleDateString() : "PENDING"}
+                      {t("check.signedByOwner")}: {lease.owner_signed_at ? new Date(lease.owner_signed_at).toLocaleDateString() : t("ui.common.pending")}
                     </span>
                     <span className={`rounded-full border px-2.5 py-1 font-semibold ${lease.tenant_signed_at ? "border-emerald-trust/40 bg-accent-soft/50 text-emerald-trust" : "border-line bg-surface text-ink-muted"}`}>
-                      {t("check.signedByTenant")}: {lease.tenant_signed_at ? new Date(lease.tenant_signed_at).toLocaleDateString() : "PENDING"}
+                      {t("check.signedByTenant")}: {lease.tenant_signed_at ? new Date(lease.tenant_signed_at).toLocaleDateString() : t("ui.common.pending")}
                     </span>
                   </div>
                 </article>

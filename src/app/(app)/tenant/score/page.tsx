@@ -6,6 +6,8 @@ import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
+import { statusTranslationKey } from "@/lib/ui-labels";
+import { tierTranslationKey } from "@/lib/i18n";
 import { apiFetch } from "@/lib/auth";
 import {
   fetchRows,
@@ -14,7 +16,6 @@ import {
   isPaymentVerified,
   makeCode,
   randomDigits,
-  tierLabel,
   type LeaseRow,
   type PaymentRow,
   type SupportTicketRow,
@@ -54,7 +55,7 @@ export default function TenantScorePage() {
       setDisputes(ticketRes.rows.filter((r) => r.category === "score_dispute" && !r.subject?.startsWith("SYS:")));
       refresh();
     }).catch((e) => {
-      if (active) setError(e instanceof Error ? e.message : "Could not load score data.");
+      if (active) setError(e instanceof Error ? e.message : t("ui.err.loadScore"));
     });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,26 +112,26 @@ export default function TenantScorePage() {
               <span className="font-mono text-[0.62rem] uppercase tracking-wider text-ink-muted">/ 100</span>
             </div>
           </div>
-          <p className="mt-2 text-sm font-bold text-emerald-trust">{tierLabel(activeScore?.tier)}</p>
-          <p className="mt-1 font-mono text-xs text-ink-muted">{t("share.pinLabel")}: {activeScore?.passport_code ?? "PENDING"}</p>
-          <p className="mt-3 text-[0.7rem] text-ink-muted">Baseline score is 70/100. Only verified rent payments update your score.</p>
+          <p className="mt-2 text-sm font-bold text-emerald-trust">{t(tierTranslationKey(activeScore?.tier))}</p>
+          <p className="mt-1 font-mono text-xs text-ink-muted">{t("share.pinLabel")}: {activeScore?.passport_code ?? t("ui.common.pending")}</p>
+          <p className="mt-3 text-[0.7rem] text-ink-muted">{t("ui.score.baselineNote")}</p>
         </section>
 
         <div className="space-y-5 lg:col-span-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <StatCard label="On-time verified months" value={String(onTime)} />
-            <StatCard label="Late past grace (verified)" value={String(late)} accent="gold" />
-            <StatCard label="Verified payments" value={String(verified.length)} accent="neutral" />
+            <StatCard label={t("ui.tenant.onTimeVerifiedMonths")} value={String(onTime)} />
+            <StatCard label={t("ui.score.latePastGraceVerified")} value={String(late)} accent="gold" />
+            <StatCard label={t("ui.score.verifiedPayments")} value={String(verified.length)} accent="neutral" />
           </div>
           <section className="executive-card p-5">
-            <h2 className="font-display text-sm font-bold text-ink">How your 0–100 Trust Score is computed</h2>
+            <h2 className="font-display text-sm font-bold text-ink">{t("ui.scoreRules.title")}</h2>
             <ul className="mt-4 space-y-3 text-xs">
               {[
-                ["Baseline trust", "Every new verified tenant starts at 70/100.", "70 pts"],
-                ["On-time verified rent", "+5 points per verified payment made on or before the due date (up to 100).", "+5"],
-                ["Within grace period", "+2 points when paid after the due day but inside your lease's grace window.", "+2"],
-                ["Late past grace (verified)", "Deducts points proportional to days late beyond grace (10 to 30 points).", "−10 to −30"],
-                ["Screenings & bank checks", "Screenings and bank checks never add bonus points — your score moves only on verified rent payments, so nobody can buy a higher score.", "0 pts"],
+                [t("ui.scoreRules.baselineTitle"), t("ui.scoreRules.baselineDesc"), t("ui.scoreRules.baselineWeight")],
+                [t("ui.scoreRules.onTimeTitle"), t("ui.scoreRules.onTimeDesc"), t("ui.scoreRules.onTimeWeight")],
+                [t("ui.scoreRules.graceTitle"), t("ui.scoreRules.graceDesc"), t("ui.scoreRules.graceWeight")],
+                [t("ui.scoreRules.lateTitle"), t("ui.scoreRules.lateDesc"), t("ui.scoreRules.lateWeight")],
+                [t("ui.scoreRules.checksTitle"), t("ui.scoreRules.checksDesc"), t("ui.scoreRules.checksWeight")],
               ].map(([title, desc, weight]) => (
                 <li key={title} className="rounded-xl border border-line bg-surface-muted/50 p-3.5">
                   <div className="flex justify-between gap-2 font-semibold text-ink">
@@ -162,10 +163,10 @@ export default function TenantScorePage() {
               onChange={(e) => setReason(e.target.value)}
               className="w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none"
             >
-              <option>Incorrect payment record</option>
-              <option>Late payment was actually on time</option>
-              <option>Unrecognized lease on my score</option>
-              <option>Other score discrepancy</option>
+              <option value="Incorrect payment record">{t("ui.score.reasonIncorrect")}</option>
+              <option value="Late payment was actually on time">{t("ui.score.reasonLateActuallyOnTime")}</option>
+              <option value="Unrecognized lease on my score">{t("ui.score.reasonUnrecognizedLease")}</option>
+              <option value="Other score discrepancy">{t("ui.score.reasonOther")}</option>
             </select>
           </div>
           <div>
@@ -194,14 +195,14 @@ export default function TenantScorePage() {
 
         {!!disputes.length && (
           <div className="mt-5 space-y-2 border-t border-line pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Your submitted disputes ({disputes.length})</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{t("ui.score.disputesTitle", { count: String(disputes.length) })}</p>
             {disputes.map((d) => (
               <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/40 px-3.5 py-2.5 text-xs">
                 <div>
                   <p className="font-semibold text-ink">{d.subject}</p>
                   <p className="text-ink-muted">{d.ticket_code} · {d.created_at.slice(0, 10)}</p>
                 </div>
-                <span className="font-semibold uppercase text-emerald-trust">{d.status}</span>
+                <span className="font-semibold uppercase text-emerald-trust">{t(statusTranslationKey(d.status))}</span>
               </div>
             ))}
           </div>

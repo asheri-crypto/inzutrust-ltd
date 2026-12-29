@@ -9,13 +9,14 @@ import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { ShareLinks } from "@/components/ShareLinks";
 import { useAppContext } from "@/context/AppContext";
+import { unitTypeTranslationKey } from "@/lib/i18n";
+import { localizePaymentInstructions, paymentMethodTranslationKey, statusTranslationKey } from "@/lib/ui-labels";
 import { apiFetch } from "@/lib/auth";
 import { downloadPaymentReceiptPdf, resolveReceiptLifecycle } from "@/lib/production-pdf";
 import {
   formatRwf,
   insertRow,
   isPaymentVerified,
-  paymentMethodLabel,
   type LeaseRow,
   type PaymentRow,
   type PropertyRow,
@@ -49,7 +50,7 @@ function defaultDates() {
 }
 
 export default function OwnerControlCenterPage() {
-  const { t, activeUser, refresh } = useAppContext();
+  const { t, language, activeUser, refresh } = useAppContext();
   const dates = defaultDates();
   const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
@@ -125,9 +126,9 @@ export default function OwnerControlCenterPage() {
       setInvUnitId((prev) => (prev && lRes.units.some((u) => u.id === prev) ? prev : lRes.units.find((u) => u.status === "vacant")?.id ?? lRes.units[0]?.id ?? ""));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load owner data.");
+      setError(e instanceof Error ? e.message : t("ui.err.loadOwner"));
     }
-  }, [activeUser]);
+  }, [activeUser, t]);
 
   useEffect(() => {
     if (!activeUser) return;
@@ -195,7 +196,7 @@ export default function OwnerControlCenterPage() {
   const createUnit = async (event: FormEvent) => {
     event.preventDefault();
     const propId = unitPropertyId || properties[0]?.id;
-    if (!propId) { setError("Create a property first."); return; }
+    if (!propId) { setError(t("ui.owner.createPropertyFirst")); return; }
     setBusy(true);
     setError(null);
     const { error: insertError } = await insertRow<UnitRow>("units", {
@@ -235,13 +236,13 @@ export default function OwnerControlCenterPage() {
           end_date: leaseEnd,
         }),
       });
-      setNotice(`Lease ${res.lease.lease_ref} created and signed by you. Tenant notified to sign.`);
+      setNotice(t("ui.owner.noticeLeaseCreated", { lease: res.lease.lease_ref }));
       setLeaseTenantPhone("");
       setForm("none");
       await load();
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create lease.");
+      setError(e instanceof Error ? e.message : t("ui.err.createLease"));
     } finally {
       setBusy(false);
     }
@@ -271,13 +272,13 @@ export default function OwnerControlCenterPage() {
         }),
       });
       setLatestInviteToken(res.invite_token);
-      setNotice(`${t("owner3.inviteCreated")} Send the secure link below to ${invFullName}.`);
+      setNotice(`${t("owner3.inviteCreated")} ${t("ui.owner.sendLinkTo", { name: invFullName })}`);
       setInvFullName("");
       setInvPhone("");
       setInvNid("");
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create invitation.");
+      setError(e instanceof Error ? e.message : t("ui.err.createInvite"));
     } finally {
       setBusy(false);
     }
@@ -291,15 +292,15 @@ export default function OwnerControlCenterPage() {
         method: "POST",
         body: JSON.stringify(
           action === "reject"
-            ? { payment_id: p.id, action: "reject", reason: rejectReasons[p.id]?.trim() || "Landlord could not confirm receipt of funds." }
+            ? { payment_id: p.id, action: "reject", reason: rejectReasons[p.id]?.trim() || t("ui.owner.rejectDefaultReason") }
             : { payment_id: p.id, transaction_ref: txRefs[p.id]?.trim() || undefined },
         ),
       });
-      setNotice(action === "confirm" ? `Payment ${p.receipt_code} confirmed — receipt VERIFIED and tenant score updated.` : `Payment ${p.receipt_code} marked not confirmed.`);
+      setNotice(action === "confirm" ? t("ui.owner.noticePaymentConfirmed", { code: p.receipt_code }) : t("ui.owner.noticePaymentRejected", { code: p.receipt_code }));
       await load();
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update payment.");
+      setError(e instanceof Error ? e.message : t("ui.err.updatePayment"));
     } finally {
       setBusyPaymentId(null);
     }
@@ -309,10 +310,10 @@ export default function OwnerControlCenterPage() {
     setBusy(true);
     try {
       await apiFetch("/api/leases/terminate", { method: "POST", body: JSON.stringify({ lease_id: lease.id }) });
-      setNotice(`Lease ${lease.lease_ref} terminated and unit marked vacant.`);
+      setNotice(t("ui.owner.noticeLeaseTerminated", { lease: lease.lease_ref }));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not terminate lease.");
+      setError(e instanceof Error ? e.message : t("ui.err.terminateLease"));
     } finally {
       setBusy(false);
     }
@@ -337,7 +338,7 @@ export default function OwnerControlCenterPage() {
           </>
         }
       />
-      {error && <ErrorBanner message={error} title="Action notice" onRetry={() => void load()} />}
+      {error && <ErrorBanner message={error} title={t("ui.common.actionNotice")} onRetry={() => void load()} />}
       {notice && <p className="mb-4 rounded-xl border border-emerald-trust/30 bg-accent-soft/50 px-4 py-2.5 text-xs font-semibold text-emerald-trust">{notice}</p>}
       <GraceCountdownBanner lease={activeLease} />
 
@@ -345,13 +346,13 @@ export default function OwnerControlCenterPage() {
       <section className="executive-card mb-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-emerald-trust">OWNER VERIFICATION GATE</p>
-            <h2 className="mt-1 font-display text-lg font-bold text-ink">Confirm or reject pending rent ({pendingPayments.length})</h2>
-            <p className="mt-1 text-xs text-ink-muted">Only payments you confirm become <strong>PAYMENT VERIFIED</strong>, update Trust Scores and count in RRA income reports.</p>
+            <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-emerald-trust">{t("ui.owner.gateEyebrow")}</p>
+            <h2 className="mt-1 font-display text-lg font-bold text-ink">{t("ui.owner.confirmPending", { count: String(pendingPayments.length) })}</h2>
+            <p className="mt-1 text-xs text-ink-muted">{t("ui.owner.gateBody")}</p>
           </div>
         </div>
         {!pendingPayments.length ? (
-          <p className="mt-4 rounded-xl border border-line bg-surface-muted/40 p-4 text-xs text-ink-muted">No rent submissions awaiting your confirmation.</p>
+          <p className="mt-4 rounded-xl border border-line bg-surface-muted/40 p-4 text-xs text-ink-muted">{t("ui.owner.noPending")}</p>
         ) : (
           <div className="mt-4 space-y-3">
             {pendingPayments.map((p) => {
@@ -364,34 +365,34 @@ export default function OwnerControlCenterPage() {
                     <div>
                       <p className="font-mono font-bold text-ink">{p.receipt_code} · {p.billing_month ?? "-"}</p>
                       <p className="mt-1 text-ink-muted">
-                        Tenant: <strong className="text-ink">{tenant?.full_name ?? p.tenant_id}</strong> · Lease {lease?.lease_ref} · {paymentMethodLabel(p.payment_method)}
+                        {t("ui.owner.tenantLabel")} <strong className="text-ink">{tenant?.full_name ?? p.tenant_id}</strong> · {t("ui.common.lease")} {lease?.lease_ref} · {t(paymentMethodTranslationKey(p.payment_method))}
                       </p>
                       <p className="mt-1 font-mono font-semibold text-emerald-trust">
-                        {formatRwf(rentAmount)} + {formatRwf(p.platform_fee_rwf)} fee
+                        {formatRwf(rentAmount)} + {formatRwf(p.platform_fee_rwf)} {t("ui.owner.feeSuffix")}
                       </p>
-                      {p.meta?.instructions && <p className="mt-1.5 max-w-2xl text-ink-muted">{p.meta.instructions}</p>}
+                      {p.meta?.instructions && <p className="mt-1.5 max-w-2xl text-ink-muted">{localizePaymentInstructions(p.meta.instructions, p.meta, language, t)}</p>}
                     </div>
-                    <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[0.62rem] font-bold text-obsidian">PENDING CONFIRMATION</span>
+                    <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[0.62rem] font-bold text-obsidian">{t("ui.owner.pendingConfirmation")}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap items-end gap-2">
                     <div className="min-w-[200px] flex-1">
-                      <label className={labelClass}>Your bank/MoMo ref received (optional)</label>
+                      <label className={labelClass}>{t("ui.owner.bankRef")}</label>
                       <input value={txRefs[p.id] ?? ""} onChange={(e) => setTxRefs((s) => ({ ...s, [p.id]: e.target.value }))}
-                        placeholder="e.g. MoMo TxID or bank ref" className={inputClass} />
+                        placeholder={t("ui.pay.momoRefPlaceholder")} className={inputClass} />
                     </div>
                     <button type="button" disabled={busyPaymentId === p.id} onClick={() => void confirmPayment(p, "confirm")}
                       className="inline-flex items-center gap-1 rounded-xl bg-emerald-trust px-3.5 py-2.5 font-semibold text-white disabled:opacity-50">
-                      <ShieldCheck className="h-3.5 w-3.5" /> Confirm payment
+                      <ShieldCheck className="h-3.5 w-3.5" /> {t("ui.checklist.confirmPayment")}
                     </button>
                     <div className="min-w-[180px]">
                       <input value={rejectReasons[p.id] ?? ""} onChange={(e) => setRejectReasons((s) => ({ ...s, [p.id]: e.target.value }))}
-                        placeholder="Reason if rejecting (optional)" className={inputClass} />
+                        placeholder={t("ui.pay.rejectReasonPlaceholder")} className={inputClass} />
                     </div>
                     <button type="button" disabled={busyPaymentId === p.id} onClick={() => void confirmPayment(p, "reject")}
                       className="inline-flex items-center gap-1 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 font-semibold text-red-500 disabled:opacity-50">
-                      <X className="h-3.5 w-3.5" /> Reject
+                      <X className="h-3.5 w-3.5" /> {t("ui.checklist.reject")}
                     </button>
-                    <Link href={`/verify/${p.receipt_code}`} className="py-2.5 font-semibold text-emerald-trust underline">Check online</Link>
+                    <Link href={`/verify/${p.receipt_code}`} className="py-2.5 font-semibold text-emerald-trust underline">{t("ui.owner.checkOnline")}</Link>
                   </div>
                 </div>
               );
@@ -403,8 +404,8 @@ export default function OwnerControlCenterPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t("owner3.kpiUnits")} value={String(units.length)} hint={`${properties.length} properties`} />
         <StatCard label={t("owner3.occupied")} value={String(units.filter((u) => u.status === "occupied").length)} accent="gold" />
-        <StatCard label={t("owner3.kpiCollected")} value={formatRwf(collected)} hint="Verified rent received (excl. fees)" />
-        <StatCard label={t("owner3.pendingCount")} value={String(invitations.length)} hint="Open lease invitations" accent="neutral" />
+        <StatCard label={t("owner3.kpiCollected")} value={formatRwf(collected)} hint={t("ui.owner.collectedHint")} />
+        <StatCard label={t("owner3.pendingCount")} value={String(invitations.length)} hint={t("ui.owner.pendingHint")} accent="neutral" />
       </div>
 
       {/* Quick action tabs */}
@@ -413,7 +414,7 @@ export default function OwnerControlCenterPage() {
           className="rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink disabled:opacity-40">+ {t("props.addUnit")}</button>
         <button type="button" onClick={() => setForm(form === "lease" ? "none" : "lease")} disabled={!units.length}
           className="rounded-xl border border-emerald-trust/40 bg-accent-soft/50 px-3.5 py-2 text-xs font-semibold text-emerald-trust disabled:opacity-40">
-          + Create lease agreement
+          + {t("ui.owner.createLeaseTab")}
         </button>
         <button type="button" onClick={() => setForm(form === "invite" ? "none" : "invite")} disabled={!units.length}
           className="rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink disabled:opacity-40">+ {t("owner3.registerTenant")}</button>
@@ -432,11 +433,11 @@ export default function OwnerControlCenterPage() {
                 <button type="button" onClick={() => setForm("none")} className="text-xs font-semibold text-ink-muted">{t("common.cancel")}</button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div><label className={labelClass}>{t("props.propertyName")}</label><input required value={propertyName} onChange={(e) => setPropertyName(e.target.value)} className={inputClass} placeholder="Building name" /></div>
+                <div><label className={labelClass}>{t("props.propertyName")}</label><input required value={propertyName} onChange={(e) => setPropertyName(e.target.value)} className={inputClass} placeholder={t("ui.checklist.buildingName")} /></div>
                 <div>
-                  <label className={labelClass}>Category</label>
+                  <label className={labelClass}>{t("ui.checklist.category")}</label>
                   <select value={propertyCategory} onChange={(e) => setPropertyCategory(e.target.value)} className={inputClass}>
-                    <option value="residential">Residential</option><option value="commercial">Commercial</option>
+                    <option value="residential">{t("ui.owner.residential")}</option><option value="commercial">{t("ui.owner.commercial")}</option>
                   </select>
                 </div>
                 <div>
@@ -445,7 +446,7 @@ export default function OwnerControlCenterPage() {
                     {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
-                <div><label className={labelClass}>Sector</label><input required value={sector} onChange={(e) => setSector(e.target.value)} className={inputClass} placeholder="Sector" /></div>
+                <div><label className={labelClass}>{t("ui.checklist.sector")}</label><input required value={sector} onChange={(e) => setSector(e.target.value)} className={inputClass} placeholder={t("ui.checklist.sector")} /></div>
               </div>
               <button type="submit" disabled={busy} className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{t("common.save")}</button>
             </form>
@@ -459,16 +460,16 @@ export default function OwnerControlCenterPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div>
-                  <label className={labelClass}>Property</label>
+                  <label className={labelClass}>{t("ui.checklist.property")}</label>
                   <select value={unitPropertyId} onChange={(e) => setUnitPropertyId(e.target.value)} className={inputClass}>
                     {properties.map((p) => <option key={p.id} value={p.id}>{p.building_name}</option>)}
                   </select>
                 </div>
-                <div><label className={labelClass}>{t("props.unitCode")}</label><input required value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={inputClass} placeholder="e.g. B-02" /></div>
+                <div><label className={labelClass}>{t("props.unitCode")}</label><input required value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={inputClass} placeholder={t("ui.checklist.unitExample")} /></div>
                 <div>
-                  <label className={labelClass}>Unit type</label>
+                  <label className={labelClass}>{t("ui.owner.unitType")}</label>
                   <select value={unitType} onChange={(e) => setUnitType(e.target.value)} className={inputClass}>
-                    {UNIT_TYPES.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                    {UNIT_TYPES.map((u) => <option key={u.value} value={u.value}>{t(unitTypeTranslationKey(u.value))}</option>)}
                   </select>
                 </div>
                 <div><label className={labelClass}>{t("props.monthlyRent")} (RWF)</label><input required type="number" min={1} value={unitRent} onChange={(e) => setUnitRent(e.target.value)} className={inputClass} /></div>
@@ -482,36 +483,36 @@ export default function OwnerControlCenterPage() {
             <form onSubmit={(e) => void createLease(e)} className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-display text-base font-bold text-ink">Create full lease agreement</h3>
-                  <p className="mt-0.5 text-xs text-ink-muted">Creates a live lease signed by you; your tenant signs from Lease &amp; Checklist. Tenant must have an INZUTRUST account — otherwise use Invite below.</p>
+                  <h3 className="font-display text-base font-bold text-ink">{t("ui.owner.createFullLease")}</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">{t("ui.owner.createLeaseDesc")}</p>
                 </div>
                 <button type="button" onClick={() => setForm("none")} className="text-xs font-semibold text-ink-muted">{t("common.cancel")}</button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className={labelClass}>Unit</label>
+                  <label className={labelClass}>{t("ui.owner.unitLabel")}</label>
                   <select required value={leaseUnitId} onChange={(e) => fillUnitTerms(e.target.value, "lease")} className={inputClass}>
                     {units.map((u) => {
                       const pr = properties.find((p) => p.id === u.property_id);
-                      return <option key={u.id} value={u.id}>{pr?.building_name} · Unit {u.unit_number} ({u.status})</option>;
+                      return <option key={u.id} value={u.id}>{pr?.building_name} · {t("ui.doc.unit", { code: u.unit_number })} ({t(statusTranslationKey(u.status))})</option>;
                     })}
                   </select>
                 </div>
                 <div>
-                  <label className={labelClass}>Tenant registered phone (+250 7…)</label>
+                  <label className={labelClass}>{t("ui.owner.tenantPhoneLease")}</label>
                   <input required type="tel" value={leaseTenantPhone} onChange={(e) => setLeaseTenantPhone(e.target.value)} placeholder="+250 788 000 000" className={inputClass} />
                 </div>
-                <div><label className={labelClass}>Monthly rent (RWF)</label><input required type="number" min={1} value={leaseRent} onChange={(e) => setLeaseRent(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Service charge (RWF)</label><input type="number" min={0} value={leaseService} onChange={(e) => setLeaseService(e.target.value)} placeholder="0" className={inputClass} /></div>
-                <div><label className={labelClass}>Security deposit (RWF)</label><input type="number" min={0} value={leaseDeposit} onChange={(e) => setLeaseDeposit(e.target.value)} placeholder="Defaults to 1 month rent" className={inputClass} /></div>
-                <div><label className={labelClass}>Rent due day (1–28)</label><input required type="number" min={1} max={28} value={leaseDueDay} onChange={(e) => setLeaseDueDay(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Grace period (days 0–15)</label><input required type="number" min={0} max={15} value={leaseGrace} onChange={(e) => setLeaseGrace(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Advance months paid upfront</label><input required type="number" min={1} max={12} value={leaseAdvance} onChange={(e) => setLeaseAdvance(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Start date</label><input required type="date" value={leaseStart} onChange={(e) => setLeaseStart(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>End date</label><input required type="date" value={leaseEnd} onChange={(e) => setLeaseEnd(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.monthlyRent")}</label><input required type="number" min={1} value={leaseRent} onChange={(e) => setLeaseRent(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.serviceCharge")}</label><input type="number" min={0} value={leaseService} onChange={(e) => setLeaseService(e.target.value)} placeholder="0" className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.securityDeposit")}</label><input type="number" min={0} value={leaseDeposit} onChange={(e) => setLeaseDeposit(e.target.value)} placeholder={t("ui.owner.defaultsOneMonth")} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.dueDayLease")}</label><input required type="number" min={1} max={28} value={leaseDueDay} onChange={(e) => setLeaseDueDay(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.graceLease")}</label><input required type="number" min={0} max={15} value={leaseGrace} onChange={(e) => setLeaseGrace(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.advanceUpfront")}</label><input required type="number" min={1} max={12} value={leaseAdvance} onChange={(e) => setLeaseAdvance(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.startDate")}</label><input required type="date" value={leaseStart} onChange={(e) => setLeaseStart(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.endDate")}</label><input required type="date" value={leaseEnd} onChange={(e) => setLeaseEnd(e.target.value)} className={inputClass} /></div>
               </div>
               <button type="submit" disabled={busy} className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
-                {busy ? t("common.loading") : "Create lease & notify tenant"}
+                {busy ? t("common.loading") : t("ui.owner.createLeaseSubmit")}
               </button>
             </form>
           )}
@@ -520,35 +521,35 @@ export default function OwnerControlCenterPage() {
             <form onSubmit={(e) => void createInvitation(e)} className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-display text-base font-bold text-ink">Invite tenant with custom lease terms</h3>
-                  <p className="mt-0.5 text-xs text-ink-muted">Tenant opens the secure invite link, verifies phone OTP and accepts all terms below (creates a fully signed lease).</p>
+                  <h3 className="font-display text-base font-bold text-ink">{t("ui.owner.inviteCustomTerms")}</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">{t("ui.owner.inviteTermsDesc")}</p>
                 </div>
                 <button type="button" onClick={() => setForm("none")} className="text-xs font-semibold text-ink-muted">{t("common.cancel")}</button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className={labelClass}>Unit</label>
+                  <label className={labelClass}>{t("ui.owner.unitLabel")}</label>
                   <select required value={invUnitId} onChange={(e) => fillUnitTerms(e.target.value, "invite")} className={inputClass}>
                     {units.map((u) => {
                       const pr = properties.find((p) => p.id === u.property_id);
-                      return <option key={u.id} value={u.id}>{pr?.building_name} · Unit {u.unit_number} ({u.status})</option>;
+                      return <option key={u.id} value={u.id}>{pr?.building_name} · {t("ui.doc.unit", { code: u.unit_number })} ({t(statusTranslationKey(u.status))})</option>;
                     })}
                   </select>
                 </div>
-                <div><label className={labelClass}>{t("owner.tenantName")}</label><input required value={invFullName} onChange={(e) => setInvFullName(e.target.value)} className={inputClass} placeholder="Full legal name" /></div>
+                <div><label className={labelClass}>{t("owner.tenantName")}</label><input required value={invFullName} onChange={(e) => setInvFullName(e.target.value)} className={inputClass} placeholder={t("ui.pay.fullLegalNamePlaceholder")} /></div>
                 <div><label className={labelClass}>{t("owner.phone")}</label><input required type="tel" value={invPhone} onChange={(e) => setInvPhone(e.target.value)} className={inputClass} placeholder="+250 7XX XXX XXX" /></div>
                 <div><label className={labelClass}>{t("owner.nationalId16")}</label><input required inputMode="numeric" maxLength={16} value={invNid} onChange={(e) => setInvNid(e.target.value.replace(/\D/g, ""))} className={inputClass} /></div>
-                <div><label className={labelClass}>Monthly rent (RWF)</label><input required type="number" min={1} value={invRent} onChange={(e) => setInvRent(e.target.value)} placeholder="150000" className={inputClass} /></div>
-                <div><label className={labelClass}>Service charge (RWF)</label><input type="number" min={0} value={invService} onChange={(e) => setInvService(e.target.value)} placeholder="0" className={inputClass} /></div>
-                <div><label className={labelClass}>Deposit (RWF)</label><input type="number" min={0} value={invDeposit} onChange={(e) => setInvDeposit(e.target.value)} placeholder="Defaults to 1 month rent" className={inputClass} /></div>
-                <div><label className={labelClass}>Due day (1–28)</label><input required type="number" min={1} max={28} value={invDueDay} onChange={(e) => setInvDueDay(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Grace period (days)</label><input required type="number" min={0} max={15} value={invGrace} onChange={(e) => setInvGrace(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Advance months</label><input required type="number" min={1} max={12} value={invAdvance} onChange={(e) => setInvAdvance(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>Start date</label><input required type="date" value={invStart} onChange={(e) => setInvStart(e.target.value)} className={inputClass} /></div>
-                <div><label className={labelClass}>End date</label><input required type="date" value={invEnd} onChange={(e) => setInvEnd(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.monthlyRent")}</label><input required type="number" min={1} value={invRent} onChange={(e) => setInvRent(e.target.value)} placeholder="150000" className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.serviceCharge")}</label><input type="number" min={0} value={invService} onChange={(e) => setInvService(e.target.value)} placeholder="0" className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.deposit")}</label><input type="number" min={0} value={invDeposit} onChange={(e) => setInvDeposit(e.target.value)} placeholder={t("ui.owner.defaultsOneMonth")} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.dueDayInvite")}</label><input required type="number" min={1} max={28} value={invDueDay} onChange={(e) => setInvDueDay(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.gracePeriodDays")}</label><input required type="number" min={0} max={15} value={invGrace} onChange={(e) => setInvGrace(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.advanceMonths")}</label><input required type="number" min={1} max={12} value={invAdvance} onChange={(e) => setInvAdvance(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.startDate")}</label><input required type="date" value={invStart} onChange={(e) => setInvStart(e.target.value)} className={inputClass} /></div>
+                <div><label className={labelClass}>{t("ui.owner.endDate")}</label><input required type="date" value={invEnd} onChange={(e) => setInvEnd(e.target.value)} className={inputClass} /></div>
               </div>
               <button type="submit" disabled={busy} className="rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
-                {busy ? t("common.loading") : "Generate invitation link"}
+                {busy ? t("common.loading") : t("ui.owner.generateInvite")}
               </button>
             </form>
           )}
@@ -557,14 +558,14 @@ export default function OwnerControlCenterPage() {
 
       {latestInviteToken && (
         <section className="executive-card mt-5 border-emerald-trust/40 p-5">
-          <p className="font-mono text-xs uppercase tracking-wider text-emerald-trust">Invitation link ready — send via SMS / WhatsApp</p>
+          <p className="font-mono text-xs uppercase tracking-wider text-emerald-trust">{t("ui.owner.inviteReady")}</p>
           <p className="mt-2 break-all rounded-xl bg-surface-muted/60 p-3 font-mono text-xs text-ink">{origin}/invite/{latestInviteToken}</p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <ShareLinks kind="invite" code={latestInviteToken.slice(0, 8).toUpperCase()} url={`${origin}/invite/${latestInviteToken}`} />
             <button type="button" onClick={() => void copyText(`${origin}/invite/${latestInviteToken}`, latestInviteToken)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink">
               {copied === latestInviteToken ? <Check className="h-3.5 w-3.5 text-emerald-trust" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied === latestInviteToken ? t("common.copied") : "Copy link"}
+              {copied === latestInviteToken ? t("common.copied") : t("ui.owner.copyLink")}
             </button>
           </div>
         </section>
@@ -577,7 +578,7 @@ export default function OwnerControlCenterPage() {
         </div>
       ) : (
         <section className="executive-card mt-5 p-5">
-          <h2 className="font-display text-base font-bold text-ink">Portfolio snapshot</h2>
+          <h2 className="font-display text-base font-bold text-ink">{t("ui.owner.portfolioSnapshot")}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {properties.map((p) => {
               const pUnits = units.filter((u) => u.property_id === p.id);
@@ -585,7 +586,7 @@ export default function OwnerControlCenterPage() {
                 <div key={p.id} className="rounded-xl border border-line bg-surface-muted/40 p-4 text-xs">
                   <p className="font-display font-bold text-ink">{p.building_name}</p>
                   <p className="mt-1 text-ink-muted">{p.district} · {p.sector}</p>
-                  <p className="mt-1 font-mono text-emerald-trust">{pUnits.length} units · {pUnits.filter((u) => u.status === "occupied").length} occupied</p>
+                  <p className="mt-1 font-mono text-emerald-trust">{t("ui.owner.unitsCount", { count: String(pUnits.length), occupied: String(pUnits.filter((u) => u.status === "occupied").length) })}</p>
                 </div>
               );
             })}
@@ -595,7 +596,7 @@ export default function OwnerControlCenterPage() {
 
       {/* Active & historical leases */}
       <section className="executive-card mt-5 p-5 sm:p-6">
-        <h2 className="font-display text-base font-bold text-ink">Leases ({leases.length})</h2>
+        <h2 className="font-display text-base font-bold text-ink">{t("ui.owner.leasesTitle", { count: String(leases.length) })}</h2>
         {!leases.length ? (
           <p className="mt-3 text-xs text-ink-muted">{t("empty.leasesBody")}</p>
         ) : (
@@ -607,17 +608,17 @@ export default function OwnerControlCenterPage() {
               return (
                 <div key={lease.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted/40 p-4 text-xs">
                   <div>
-                    <p className="font-mono font-bold text-ink">{lease.lease_ref} · {p?.building_name ?? "Property"} Unit {u?.unit_number ?? "-"}</p>
-                    <p className="mt-1 text-ink-muted">Tenant: <strong className="text-ink">{tenant?.full_name ?? "Tenant"}</strong> · {tenant?.phone} · {formatRwf(lease.monthly_rent_rwf)}/mo</p>
-                    <p className="mt-0.5 text-ink-muted">Owner signed: {lease.owner_signed_at ? "YES" : "NO"} · Tenant signed: {lease.tenant_signed_at ? "YES" : "PENDING"} · {lease.start_date} → {lease.end_date}</p>
+                    <p className="font-mono font-bold text-ink">{lease.lease_ref} · {p?.building_name ?? t("ui.owner.unitFallback")} {t("ui.owner.unitLabel")} {u?.unit_number ?? "-"}</p>
+                    <p className="mt-1 text-ink-muted">{t("ui.owner.tenantLabel")} <strong className="text-ink">{tenant?.full_name ?? t("ui.owner.tenantFallback")}</strong> · {tenant?.phone} · {formatRwf(lease.monthly_rent_rwf)}{t("ui.owner.perMonth")}</p>
+                    <p className="mt-0.5 text-ink-muted">{t("check.signedByOwner")}: {lease.owner_signed_at ? t("ui.common.yes") : t("ui.common.no")} · {t("check.signedByTenant")}: {lease.tenant_signed_at ? t("ui.common.yes") : t("ui.common.pending")} · {lease.start_date} → {lease.end_date}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-emerald-trust/40 bg-accent-soft/50 px-2.5 py-1 font-semibold uppercase text-emerald-trust">{lease.status}</span>
-                    <Link href="/checklist" className="rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink">View / Sign</Link>
+                    <span className="rounded-full border border-emerald-trust/40 bg-accent-soft/50 px-2.5 py-1 font-semibold uppercase text-emerald-trust">{t(statusTranslationKey(lease.status))}</span>
+                    <Link href="/checklist" className="rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink">{t("ui.common.viewSign")}</Link>
                     {lease.status === "active" && (
                       <button type="button" disabled={busy} onClick={() => void terminateLease(lease)}
                         className="rounded-lg border border-red-500/40 px-3 py-1.5 font-semibold text-red-500 disabled:opacity-50">
-                        Terminate
+                        {t("ui.owner.terminate")}
                       </button>
                     )}
                   </div>
@@ -631,7 +632,7 @@ export default function OwnerControlCenterPage() {
       {/* Verified payment receipts quick export */}
       {!!verifiedPayments.length && (
         <section className="executive-card mt-5 p-5">
-          <h2 className="font-display text-base font-bold text-ink">Recent verified rent receipts</h2>
+          <h2 className="font-display text-base font-bold text-ink">{t("ui.owner.recentVerifiedReceipts")}</h2>
           <div className="mt-3 space-y-2">
             {verifiedPayments.slice(0, 8).map((p) => {
               const lease = leases.find((l) => l.id === p.lease_id);
@@ -642,7 +643,7 @@ export default function OwnerControlCenterPage() {
                   <button type="button"
                     onClick={() => void downloadPaymentReceiptPdf(p, lease ?? null, tenant ?? null, activeUser, window.location.origin, "verified")}
                     className="font-semibold text-emerald-trust hover:underline">
-                    Receipt PDF ↓
+                    {t("ui.owner.receiptPdf")}
                   </button>
                 </div>
               );
@@ -652,7 +653,7 @@ export default function OwnerControlCenterPage() {
       )}
 
       <EscrowTracker leases={leases} />
-      <FeeLedgerPanel scope={{ owner_lease_ids: leases.map((l) => l.id) }} scopeLabel={`Owner fee ledger · ${activeUser?.full_name ?? ""}`} />
+      <FeeLedgerPanel scope={{ owner_lease_ids: leases.map((l) => l.id) }} scopeLabel={t("ui.owner.feeLedgerScope", { name: activeUser?.full_name ?? "" })} />
 
       {!!invitations.length && (
         <section className="executive-card mt-5 p-5">
@@ -664,12 +665,12 @@ export default function OwnerControlCenterPage() {
                 <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                   <div>
                     <span className="font-semibold text-ink">{inv.tenant_full_name}</span>
-                    <span className="ml-3 text-ink-muted">{inv.tenant_phone} · Unit {inv.unit_number} · {formatRwf(inv.monthly_rent_rwf)}</span>
+                    <span className="ml-3 text-ink-muted">{inv.tenant_phone} · {t("ui.owner.unitLabel")} {inv.unit_number} · {formatRwf(inv.monthly_rent_rwf)}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/invite/${inv.invite_token}`} className="font-semibold text-emerald-trust underline">Open</Link>
+                    <Link href={`/invite/${inv.invite_token}`} className="font-semibold text-emerald-trust underline">{t("ui.owner.open")}</Link>
                     <button type="button" onClick={() => void copyText(link, inv.id)} className="rounded-lg border border-line bg-surface px-2.5 py-1 font-semibold text-ink">
-                      {copied === inv.id ? "Copied" : "Copy invite link"}
+                      {copied === inv.id ? t("ui.owner.copied") : t("ui.owner.copyInviteLink")}
                     </button>
                   </div>
                 </div>
@@ -684,7 +685,7 @@ export default function OwnerControlCenterPage() {
         <div>
           <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-emerald-trust">{t("share.inviteTitle")}</p>
           <h2 className="mt-1 font-display text-xl font-extrabold tracking-wider text-ink">{inviteCode}</h2>
-          <p className="mt-1 max-w-xl text-xs text-ink-muted">For specific units, use the unit invitation form above. General signup link: {inviteUrl}</p>
+          <p className="mt-1 max-w-xl text-xs text-ink-muted">{t("ui.owner.generalInviteHint", { url: inviteUrl })}</p>
         </div>
         <div className="flex flex-col items-start gap-2">
           <ShareLinks kind="invite" code={inviteCode} url={inviteUrl} />

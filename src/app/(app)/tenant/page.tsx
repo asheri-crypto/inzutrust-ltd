@@ -8,9 +8,10 @@ import { GraceCountdownBanner } from "@/components/GraceCountdownBanner";
 import { ShareLinks } from "@/components/ShareLinks";
 import { EmptyState, ErrorBanner, PageHeader, StatCard } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
+import { tierTranslationKey } from "@/lib/i18n";
 import { apiFetch } from "@/lib/auth";
 import { downloadPassportPdf } from "@/lib/production-pdf";
-import { formatRwf, isPaymentVerified, tierLabel, type LeaseRow, type PaymentRow } from "@/lib/data";
+import { formatRwf, isPaymentVerified, type LeaseRow, type PaymentRow } from "@/lib/data";
 import type { TranslationKey } from "@/lib/i18n";
 
 type MonthState = "onTime" | "late" | "partial" | "upcoming" | "noData";
@@ -54,7 +55,7 @@ export default function TenantPassportPage() {
         refresh();
       })
       .catch((e) => {
-        if (active) setLoadError(e instanceof Error ? e.message : "Could not load payments.");
+        if (active) setLoadError(e instanceof Error ? e.message : t("ui.err.loadPayments"));
       });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,7 +66,7 @@ export default function TenantPassportPage() {
   const circumference = 2 * Math.PI * 54;
   const dashOffset = circumference * (1 - normalized / 100);
   const activeLease = leases.find((l) => l.status === "active") ?? leases[0] ?? null;
-  const passportCode = activeScore?.passport_code ?? "PENDING";
+  const passportCode = activeScore?.passport_code ?? t("ui.common.pending");
   const verifiedPayments = payments.filter((p) => isPaymentVerified(p));
 
   const months = useMemo(() => {
@@ -142,7 +143,7 @@ export default function TenantPassportPage() {
             <PassportIcon size={26} />
           </span>
           <h2 className="mt-3 font-display text-lg font-bold text-ink">{activeUser?.full_name}</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">{tierLabel(activeScore?.tier)}</p>
+          <p className="mt-0.5 text-xs text-ink-muted">{t(tierTranslationKey(activeScore?.tier))}</p>
           <div className="relative mt-5 h-36 w-36">
             <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
               <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" strokeWidth="9" className="text-surface-muted" />
@@ -161,19 +162,19 @@ export default function TenantPassportPage() {
             className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink"
           >
             <Download className="h-3.5 w-3.5" />
-            Passport PDF (with QR)
+            {t("ui.tenant.passportPdf")}
           </button>
         </section>
 
         <div className="space-y-5 lg:col-span-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <StatCard label="Verified rent receipts" value={String(verifiedPayments.length)} hint="Confirmed payments only" />
-            <StatCard label="On-time verified months" value={String(verifiedPayments.filter((p) => (p.days_late ?? 0) <= (leases.find((l) => l.id === p.lease_id)?.grace_period_days ?? 3)).length)} accent="gold" />
+            <StatCard label={t("ui.tenant.verifiedReceipts")} value={String(verifiedPayments.length)} hint={t("ui.tenant.confirmedOnly")} />
+            <StatCard label={t("ui.tenant.onTimeVerifiedMonths")} value={String(verifiedPayments.filter((p) => (p.days_late ?? 0) <= (leases.find((l) => l.id === p.lease_id)?.grace_period_days ?? 3)).length)} accent="gold" />
           </div>
           <section className="executive-card p-5">
             <div className="flex items-center gap-2">
               <VerifiedSealIcon size={17} className="text-emerald-trust" />
-              <h2 className="font-display text-sm font-bold text-ink">12-Month Rent Heatmap</h2>
+              <h2 className="font-display text-sm font-bold text-ink">{t("ui.tenant.heatmap")}</h2>
             </div>
             <div className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-12">
               {months.map((m) => (
@@ -184,9 +185,9 @@ export default function TenantPassportPage() {
               ))}
             </div>
             <div className="mt-3 flex flex-wrap gap-3 text-[0.65rem] text-ink-muted">
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-emerald-trust" /> On time (within grace)</span>
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-amber-400" /> Pending / partial</span>
-              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-red-500" /> Late past grace</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-emerald-trust" /> {t("ui.tenant.legendOnTime")}</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-amber-400" /> {t("ui.tenant.legendPending")}</span>
+              <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded bg-red-500" /> {t("ui.tenant.legendLate")}</span>
             </div>
           </section>
         </div>
@@ -195,8 +196,8 @@ export default function TenantPassportPage() {
       <section className="executive-card mt-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-bold text-ink">Recent payment activity</h2>
-            <p className="mt-1 text-xs text-ink-muted">Pending submissions are shown separately and do not count toward your score.</p>
+            <h2 className="font-display text-base font-bold text-ink">{t("ui.tenant.recentActivity")}</h2>
+            <p className="mt-1 text-xs text-ink-muted">{t("ui.tenant.pendingSeparate")}</p>
           </div>
           <Link href="/tenant/receipts" className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-trust">
             <QrVerifyIcon size={15} />
@@ -208,9 +209,9 @@ export default function TenantPassportPage() {
             <table className="w-full min-w-[480px] text-left text-xs">
               <thead>
                 <tr className="border-b border-line text-[0.65rem] uppercase tracking-wider text-ink-muted">
-                  <th className="py-2 pr-3">Receipt</th>
+                  <th className="py-2 pr-3">{t("ui.tenant.thReceipt")}</th>
                   <th className="py-2 pr-3">{t("ledger.date")}</th>
-                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">{t("ui.tenant.thStatus")}</th>
                   <th className="py-2 text-right">{t("ledger.amount")}</th>
                 </tr>
               </thead>
@@ -225,7 +226,7 @@ export default function TenantPassportPage() {
                       <td className="py-2.5 pr-3 font-mono font-semibold text-ink">{p.receipt_code}</td>
                       <td className="py-2.5 pr-3 text-ink-muted">{(p.paid_at ?? p.created_at).slice(0, 10)}</td>
                       <td className={`py-2.5 pr-3 font-semibold uppercase ${st === "verified" ? "text-emerald-trust" : st === "rejected" ? "text-red-500" : "text-champagne"}`}>
-                        {st === "verified" ? "VERIFIED" : st === "rejected" ? "REJECTED" : "PENDING"}
+                        {st === "verified" ? t("ui.owner.statusVerified") : st === "rejected" ? t("ui.owner.statusRejected") : t("ui.owner.statusPending")}
                       </td>
                       <td className="py-2.5 text-right font-mono text-ink">{formatRwf(amount)}</td>
                     </tr>
@@ -257,7 +258,7 @@ export default function TenantPassportPage() {
                 <X className="h-4 w-4 text-ink-muted" />
               </button>
             </div>
-            <p className="mt-3 text-xs text-ink-muted">Share this 6-digit code only with a landlord or institution you authorize to run a check. For time-limited revocable PINs, use the Consent Manager on Pay Rent.</p>
+            <p className="mt-3 text-xs text-ink-muted">{t("ui.tenant.pinShareNote")}</p>
             <div className="mt-4 flex items-center justify-between rounded-xl border border-line bg-surface-muted/60 px-4 py-3">
               <span className="font-mono text-xl font-bold tracking-[0.35em] text-emerald-trust">{passportCode}</span>
               <button type="button" onClick={() => void copyCode()} className="inline-flex items-center gap-1 text-xs font-semibold text-ink">

@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useAppContext } from "@/context/AppContext";
+import { localizeServerError } from "@/lib/server-error-i18n";
 import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 
 export function PageHeader({
@@ -39,14 +41,15 @@ export function LoadingState({ label }: { label: string }) {
   );
 }
 
-export function ErrorBanner({ message, onRetry, title = "Notice" }: { message: string; onRetry?: () => void; title?: string }) {
+export function ErrorBanner({ message, onRetry, title }: { message: string; onRetry?: () => void; title?: string }) {
+  const { t, language } = useAppContext();
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-champagne/50 bg-gold-soft/60 px-4 py-3 text-sm text-champagne">
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
-          <p className="font-semibold">{title}</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{message}</p>
+          <p className="font-semibold">{title ?? t("ui.common.notice")}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{localizeServerError(message, language)}</p>
         </div>
       </div>
       {onRetry && (
@@ -56,7 +59,7 @@ export function ErrorBanner({ message, onRetry, title = "Notice" }: { message: s
           className="inline-flex items-center gap-1.5 rounded-lg border border-champagne/50 bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Retry
+          {t("ui.common.retry")}
         </button>
       )}
     </div>

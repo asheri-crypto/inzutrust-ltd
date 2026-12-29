@@ -37,11 +37,11 @@ export default function TenantReceiptsPage() {
       setLoading(false);
     }).catch((e) => {
       if (!active) return;
-      setError(e instanceof Error ? e.message : "Could not load receipts.");
+      setError(e instanceof Error ? e.message : t("ui.err.loadReceipts"));
       setLoading(false);
     });
     return () => { active = false; };
-  }, [activeUser]);
+  }, [activeUser, t]);
 
   const exportPdf = async (payment: EnrichedPayment) => {
     const lease = leases.find((l) => l.id === payment.lease_id) ?? null;
@@ -52,7 +52,7 @@ export default function TenantReceiptsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("receipts.eyebrow")} title={t("receipts.title")} subtitle={t("receipts.subtitle")} />
-      {error && <ErrorBanner message={error} title="Notice" />}
+      {error && <ErrorBanner message={error} title={t("ui.common.notice")} />}
 
       {loading ? (
         <p className="text-sm text-ink-muted">{t("common.loading")}…</p>
@@ -81,10 +81,10 @@ export default function TenantReceiptsPage() {
                   : "bg-amber-500 text-obsidian";
             const badgeText =
               lifecycle === "verified"
-                ? "PAYMENT VERIFIED"
+                ? t("ui.status.paymentVerified")
                 : lifecycle === "rejected"
-                  ? "NOT CONFIRMED"
-                  : "PENDING LANDLORD CONFIRMATION";
+                  ? t("ui.status.paymentNotConfirmed")
+                  : t("ui.status.pendingConfirmation");
             return (
               <article key={payment.id} className="executive-card flex flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
@@ -97,16 +97,16 @@ export default function TenantReceiptsPage() {
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
                   <div><dt className="text-ink-muted">{t("receipts.date")}</dt><dd className="mt-0.5 font-mono font-semibold text-ink">{(payment.paid_at ?? payment.created_at).slice(0, 10)}</dd></div>
                   <div><dt className="text-ink-muted">{t("receipts.method")}</dt><dd className="mt-0.5 font-semibold text-ink">{paymentMethodLabel(payment.payment_method)}</dd></div>
-                  <div><dt className="text-ink-muted">Rent + service</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(rentAmount)}</dd></div>
+                  <div><dt className="text-ink-muted">{t("ui.receipts.rentPlusService")}</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(rentAmount)}</dd></div>
                   <div><dt className="text-ink-muted">{t("receipts.verificationFee")}</dt><dd className="mt-0.5 font-mono text-ink">{formatRwf(payment.platform_fee_rwf || 2000)}</dd></div>
                   <div className="col-span-2"><dt className="text-ink-muted">{t("pay.total")}</dt><dd className="mt-0.5 font-display text-lg font-extrabold text-emerald-trust">{formatRwf(total)}</dd></div>
                 </dl>
                 <p className="mt-3 text-[0.68rem] text-ink-muted">
                   {lifecycle === "verified"
-                    ? "Counted toward your Trust Score."
+                    ? t("ui.receipts.lifecycleVerified")
                     : lifecycle === "rejected"
-                      ? "Landlord could not confirm these funds. Not counted toward your score."
-                      : "Submitted, awaiting confirmation. Not counted toward your score yet."}
+                      ? t("ui.receipts.lifecycleRejected")
+                      : t("ui.receipts.lifecyclePending")}
                 </p>
                 <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
                   <button
@@ -115,7 +115,7 @@ export default function TenantReceiptsPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-3.5 py-2 text-xs font-semibold text-white"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {lifecycle === "verified" ? t("receipts.downloadPdf") : "Download pending slip PDF"}
+                    {lifecycle === "verified" ? t("receipts.downloadPdf") : t("ui.doc.downloadPendingSlipPdf")}
                   </button>
                   <Link
                     href={`/verify/${payment.receipt_code}`}

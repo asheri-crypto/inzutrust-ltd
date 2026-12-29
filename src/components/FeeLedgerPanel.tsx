@@ -42,11 +42,11 @@ export function FeeLedgerPanel({
     const { code, error } = await recordFeeStatement("self", scopeLabel, ledger.items);
     setBusy(false);
     if (error || !code) {
-      setNotice(error ?? "Could not issue statement.");
+      setNotice(error ?? t("ui.fee.statementError"));
       return;
     }
     await downloadFeeStatementPdf(code, ledger.items, scopeLabel, window.location.origin);
-    setNotice(`Fee statement ${code} issued — QR verification live.`);
+    setNotice(t("ui.fee.statementIssued", { code }));
   };
 
   return (
@@ -54,10 +54,10 @@ export function FeeLedgerPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[0.64rem] uppercase tracking-[0.2em] text-emerald-trust">
-            VERIFIED PLATFORM FEES (SEPARATE FROM RENT)
+            {t("ui.fee.eyebrow")}
           </p>
           <h2 className="mt-1 font-display text-lg font-bold text-ink">{t("ledger.title")}</h2>
-          <p className="mt-1 text-xs text-ink-muted">{t("ledger.subtitle")} Only verified payments generate rent verification fees.</p>
+          <p className="mt-1 text-xs text-ink-muted">{t("ledger.subtitle")} {t("ui.fee.onlyVerified")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -111,7 +111,7 @@ export function FeeLedgerPanel({
                 <tr className="border-b border-line text-[0.65rem] uppercase tracking-wider text-ink-muted">
                   <th className="py-2 pr-3">{t("ledger.date")}</th>
                   <th className="py-2 pr-3">{t("ledger.reference")}</th>
-                  <th className="py-2 pr-3">Fee type</th>
+                  <th className="py-2 pr-3">{t("ui.fee.thType")}</th>
                   <th className="py-2 text-right">{t("ledger.amount")}</th>
                 </tr>
               </thead>

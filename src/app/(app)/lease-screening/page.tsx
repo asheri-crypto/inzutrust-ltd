@@ -6,6 +6,7 @@ import { Download, Eye, EyeOff, QrCode, ShieldCheck } from "lucide-react";
 import { FeeLedgerPanel } from "@/components/FeeLedgerPanel";
 import { EmptyState, ErrorBanner, PageHeader } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
+import { tierTranslationKey } from "@/lib/i18n";
 import { apiFetch } from "@/lib/auth";
 import { downloadScreeningReportPdf } from "@/lib/production-pdf";
 import {
@@ -66,7 +67,7 @@ function toUserRow(t: { id: string; full_name: string; phone: string; kyc_status
 }
 
 export default function LeaseScreeningPage() {
-  const { activeUser, role } = useAppContext();
+  const { activeUser, role, t } = useAppContext();
   const [consentCode, setConsentCode] = useState("");
   const [applicantPhone, setApplicantPhone] = useState("");
   const [result, setResult] = useState<ScreeningResult | null>(null);
@@ -113,7 +114,7 @@ export default function LeaseScreeningPage() {
       await loadHistory();
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : "Could not run tenant screening.");
+      setError(err instanceof Error ? err.message : t("ui.screen.runError"));
     } finally {
       setBusy(false);
     }
@@ -175,8 +176,8 @@ export default function LeaseScreeningPage() {
   if (role !== "owner") {
     return (
       <div className="flex flex-1 flex-col">
-        <PageHeader eyebrow="LEASE SCREENING" title="Tenant Screening" subtitle="Consent-PIN gated screening for property owners." />
-        <EmptyState title="Property Owner access required" body="Only verified Property Owner accounts can run consent-gated tenant screenings." />
+        <PageHeader eyebrow={t("screen.eyebrow")} title={t("ui.screen.accessTitle")} subtitle={t("ui.screen.accessBody")} />
+        <EmptyState title={t("ui.screen.accessTitle")} body={t("ui.screen.accessBody")} />
       </div>
     );
   }
@@ -184,36 +185,36 @@ export default function LeaseScreeningPage() {
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader
-        eyebrow="CONSENT-GATED TENANT SCREENING"
-        title="Lease Screening (Trust Passport)"
-        subtitle="Verify an applicant's verified rent history using their 6-digit consent PIN. No PIN, no data — NIDA ID stays masked unless you explicitly reveal it."
+        eyebrow={t("screen.eyebrow")}
+        title={t("ui.screen.pageTitle")}
+        subtitle={t("ui.screen.pageSubtitle")}
       />
 
       <div className="grid gap-5 lg:grid-cols-5">
         <form onSubmit={(e) => void runScreening(e)} className="executive-card h-fit space-y-4 p-5 sm:p-6 lg:col-span-2">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-trust" />
-            <h2 className="font-display text-base font-bold text-ink">Run consent-authorized check</h2>
+            <h2 className="font-display text-base font-bold text-ink">{t("ui.screen.runTitle")}</h2>
           </div>
 
           <div>
             <label htmlFor="screen-phone" className="mb-1.5 block text-xs font-semibold text-ink-muted">
-              Applicant phone (optional cross-check)
+              {t("ui.screen.phoneOptional")}
             </label>
             <input
               id="screen-phone"
               type="tel"
               value={applicantPhone}
               onChange={(e) => setApplicantPhone(e.target.value)}
-              placeholder="+250 788 900 909 (leave blank to resolve by PIN)"
+              placeholder={t("ui.screen.phonePlaceholder")}
               className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none"
             />
-            <p className="mt-1 text-[0.68rem] text-ink-muted">If entered, it must match the tenant who issued the PIN — prevents someone using another person’s PIN.</p>
+            <p className="mt-1 text-[0.68rem] text-ink-muted">{t("ui.screen.phoneHint")}</p>
           </div>
 
           <div>
             <label htmlFor="screen-pin" className="mb-1.5 block text-xs font-semibold text-ink-muted">
-              Applicant 6-digit consent PIN or Passport PIN *
+              {t("ui.screen.pinRequired")}
             </label>
             <input
               id="screen-pin"
@@ -229,15 +230,15 @@ export default function LeaseScreeningPage() {
           </div>
 
           <div className="rounded-xl border border-line bg-surface-muted/50 p-3.5 text-xs text-ink-muted space-y-1.5">
-            <p><strong className="text-ink">Fee per check:</strong> {formatRwf(TENANT_SCREENING_FEE_RWF)}</p>
-            <p>Ask the applicant to open <strong>Rent &amp; Consent</strong> and generate an expiring 6-digit PIN (or share their master PIN). Every check is logged in their consent audit log.</p>
+            <p><strong className="text-ink">{t("ui.screen.feePerCheck")}</strong> {formatRwf(TENANT_SCREENING_FEE_RWF)}</p>
+            <p>{t("ui.screen.askPin")}</p>
           </div>
 
           {error && <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-3 text-xs font-semibold text-red-600 dark:text-red-400">{error}</div>}
 
           <button type="submit" disabled={busy || consentCode.length !== 6}
             className="w-full rounded-xl bg-emerald-trust px-4 py-3 text-sm font-semibold text-white hover:bg-[#0B7F75] disabled:opacity-50">
-            {busy ? "Verifying PIN & computing score…" : `Verify with PIN · ${formatRwf(TENANT_SCREENING_FEE_RWF)}`}
+            {busy ? t("ui.screen.verifying") : t("ui.screen.runWithFee", { fee: formatRwf(TENANT_SCREENING_FEE_RWF) })}
           </button>
         </form>
 
@@ -245,9 +246,9 @@ export default function LeaseScreeningPage() {
           {!result ? (
             <div className="executive-card flex h-full flex-col items-center justify-center p-8 text-center">
               <ShieldCheck className="h-10 w-10 text-emerald-trust/60" />
-              <h2 className="mt-3 font-display text-lg font-bold text-ink">Consent-PIN protected</h2>
+              <h2 className="mt-3 font-display text-lg font-bold text-ink">{t("ui.screen.protectedTitle")}</h2>
               <p className="mt-2 max-w-md text-xs leading-relaxed text-ink-muted">
-                Enter a valid 6-digit PIN above to view a tenant’s verified payment record, Trust Score (/100), and generate a QR-verifiable screening report. Raw National IDs are never listed publicly.
+                {t("ui.screen.protectedBody")}
               </p>
             </div>
           ) : (
@@ -256,29 +257,29 @@ export default function LeaseScreeningPage() {
                 <div>
                   <p className="font-mono text-xs font-bold text-emerald-trust">{result.ref}</p>
                   <h2 className="mt-1 font-display text-xl font-extrabold text-ink">{result.tenant.full_name}</h2>
-                  <p className="mt-0.5 text-xs text-ink-muted">{result.tenant.phone} · KYC: {(result.tenant.kyc_status ?? "pending").toUpperCase()}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">{result.tenant.phone} · {t("ui.screen.kycStatus", { status: (result.tenant.kyc_status ?? "pending").toUpperCase() })}</p>
                 </div>
-                <span className="rounded-full bg-emerald-trust px-3 py-1 text-[0.65rem] font-bold uppercase text-white">PIN CONSENT VERIFIED</span>
+                <span className="rounded-full bg-emerald-trust px-3 py-1 text-[0.65rem] font-bold uppercase text-white">{t("ui.status.pinConsentVerified")}</span>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-emerald-trust/30 bg-accent-soft/40 p-4 text-center">
-                  <p className="text-xs font-semibold text-ink-muted">Trust Score</p>
+                  <p className="text-xs font-semibold text-ink-muted">{t("nav.score")}</p>
                   <p className="mt-1 font-display text-4xl font-extrabold text-emerald-trust">{result.score?.total_score ?? 70}<span className="text-base text-ink-muted">/100</span></p>
-                  <p className="mt-1 text-xs font-bold text-champagne">{tierLabel(result.score?.tier ?? result.check.verdict_tier)}</p>
+                  <p className="mt-1 text-xs font-bold text-champagne">{t(tierTranslationKey(result.score?.tier ?? result.check.verdict_tier))}</p>
                 </div>
                 <div className="space-y-2 rounded-xl border border-line bg-surface-muted/40 p-4 text-xs">
-                  <div className="flex justify-between"><span className="text-ink-muted">Verified rent months</span><span className="font-mono font-bold text-ink">{result.stats.verified_count}</span></div>
-                  <div className="flex justify-between"><span className="text-ink-muted">On time</span><span className="font-mono font-semibold text-emerald-trust">{result.stats.on_time_count}</span></div>
-                  <div className="flex justify-between"><span className="text-ink-muted">Within grace</span><span className="font-mono font-semibold text-ink">{result.stats.late_within_grace_count}</span></div>
-                  <div className="flex justify-between"><span className="text-ink-muted">Late past grace</span><span className="font-mono font-semibold text-red-500">{result.stats.late_count}</span></div>
-                  <div className="flex justify-between border-t border-line pt-2"><span className="text-ink-muted">Verified rent total</span><span className="font-mono font-bold text-ink">{formatRwf(result.stats.verified_rent_total_rwf)}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-muted">{t("ui.stat.verifiedRentMonths")}</span><span className="font-mono font-bold text-ink">{result.stats.verified_count}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-muted">{t("ui.stat.onTime")}</span><span className="font-mono font-semibold text-emerald-trust">{result.stats.on_time_count}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-muted">{t("ui.stat.withinGrace")}</span><span className="font-mono font-semibold text-ink">{result.stats.late_within_grace_count}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-muted">{t("ui.stat.latePastGrace")}</span><span className="font-mono font-semibold text-red-500">{result.stats.late_count}</span></div>
+                  <div className="flex justify-between border-t border-line pt-2"><span className="text-ink-muted">{t("ui.stat.verifiedRentTotal")}</span><span className="font-mono font-bold text-ink">{formatRwf(result.stats.verified_rent_total_rwf)}</span></div>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted/40 px-4 py-3 text-xs">
                 <div>
-                  <p className="text-ink-muted">National ID (masked by default)</p>
+                  <p className="text-ink-muted">{t("ui.common.nidMasked")}</p>
                   <p className="mt-0.5 font-mono font-bold tracking-wider text-ink">
                     {revealNid ? result.revealableNationalId : result.tenant.national_id_masked}
                   </p>
@@ -286,27 +287,27 @@ export default function LeaseScreeningPage() {
                 <button type="button" onClick={() => setRevealNid((v) => !v)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink">
                   {revealNid ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  {revealNid ? "Mask again" : "Reveal NID (PIN authorized)"}
+                  {revealNid ? t("ui.common.maskAgain") : t("ui.common.revealNid")}
                 </button>
               </div>
 
               <p className="text-xs text-ink-muted">
-                Consent reference <span className="font-mono font-semibold text-ink">{result.consentRef}</span> · Screening fee {formatRwf(result.check.screening_fee_rwf || TENANT_SCREENING_FEE_RWF)}
-                {revealNid ? " · Note: PDF will include the revealed NID while visible." : " · PDF keeps National ID masked."}
+                {t("ui.screen.consentRefLine", { code: result.consentRef, fee: formatRwf(result.check.screening_fee_rwf || TENANT_SCREENING_FEE_RWF) })}
+                {revealNid ? ` ${t("ui.screen.pdfRevealedNote")}` : ` ${t("ui.screen.pdfMaskedNote")}`}
               </p>
 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void downloadResultPdf()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white">
-                  <Download className="h-3.5 w-3.5" /> Download Screening Report PDF
+                  <Download className="h-3.5 w-3.5" /> {t("ui.screen.downloadReport")}
                 </button>
                 <Link href={`/verify/${result.ref}`}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink">
-                  <QrCode className="h-3.5 w-3.5 text-emerald-trust" /> Verify QR online
+                  <QrCode className="h-3.5 w-3.5 text-emerald-trust" /> {t("ui.common.verifyQr")}
                 </Link>
                 <button type="button" onClick={() => void copyVerifyLink(result.ref)}
                   className="rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-emerald-trust">
-                  {copied === result.ref ? "Link copied!" : "Copy verification link"}
+                  {copied === result.ref ? t("ui.common.linkCopied") : t("ui.common.copyVerifyLink")}
                 </button>
               </div>
             </section>
@@ -316,26 +317,26 @@ export default function LeaseScreeningPage() {
 
       <section className="executive-card mt-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-base font-bold text-ink">Your screening history ({history.length})</h2>
-          <span className="text-xs text-ink-muted">Only checks you performed · NIDs masked</span>
+          <h2 className="font-display text-base font-bold text-ink">{t("ui.screen.historyTitle", { count: history.length })}</h2>
+          <span className="text-xs text-ink-muted">{t("ui.screen.historyNote")}</span>
         </div>
-        {error && <ErrorBanner message={error} title="Screening notice" />}
+        {error && <ErrorBanner message={error} title={t("ui.screen.noticeTitle")} />}
         {loadingHistory ? (
-          <p className="mt-4 text-xs text-ink-muted">Loading history…</p>
+          <p className="mt-4 text-xs text-ink-muted">{t("ui.screen.loadingHistory")}</p>
         ) : !history.length ? (
-          <p className="mt-4 text-xs text-ink-muted">You have not run any tenant screenings yet. Completed checks appear here with downloadable PDF reports.</p>
+          <p className="mt-4 text-xs text-ink-muted">{t("ui.screen.noHistory")}</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-xs">
               <thead>
                 <tr className="border-b border-line text-[0.65rem] uppercase tracking-wider text-ink-muted">
-                  <th className="py-2 pr-3">Reference</th>
-                  <th className="py-2 pr-3">Applicant</th>
-                  <th className="py-2 pr-3">National ID</th>
-                  <th className="py-2 pr-3">Score</th>
-                  <th className="py-2 pr-3">Fee</th>
-                  <th className="py-2 pr-3">Date</th>
-                  <th className="py-2 text-right">Actions</th>
+                  <th className="py-2 pr-3">{t("ui.table.reference")}</th>
+                  <th className="py-2 pr-3">{t("ui.table.applicant")}</th>
+                  <th className="py-2 pr-3">{t("ui.table.nationalId")}</th>
+                  <th className="py-2 pr-3">{t("ui.table.score")}</th>
+                  <th className="py-2 pr-3">{t("ui.table.fee")}</th>
+                  <th className="py-2 pr-3">{t("ui.table.date")}</th>
+                  <th className="py-2 text-right">{t("ui.table.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -349,7 +350,7 @@ export default function LeaseScreeningPage() {
                     <td className="py-3 pr-3 font-mono text-ink-muted">{item.tenant.national_id_masked}</td>
                     <td className="py-3 pr-3">
                       <span className="font-mono font-bold text-emerald-trust">{item.score?.total_score ?? 70}/100</span>
-                      <span className="block text-[0.62rem] text-ink-muted">{tierLabel(item.score?.tier ?? item.check.verdict_tier)}</span>
+                      <span className="block text-[0.62rem] text-ink-muted">{t(tierTranslationKey(item.score?.tier ?? item.check.verdict_tier))}</span>
                     </td>
                     <td className="py-3 pr-3 font-mono text-ink">{formatRwf(item.check.screening_fee_rwf || TENANT_SCREENING_FEE_RWF)}</td>
                     <td className="py-3 pr-3 text-ink-muted">{item.check.created_at.slice(0, 10)}</td>
@@ -360,7 +361,7 @@ export default function LeaseScreeningPage() {
                           <Download className="h-3 w-3" /> PDF
                         </button>
                         <Link href={`/verify/${item.ref}`} className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[0.65rem] font-semibold text-ink">
-                          Verify
+                          {t("ui.common.verify")}
                         </Link>
                       </div>
                     </td>
@@ -372,7 +373,7 @@ export default function LeaseScreeningPage() {
         )}
       </section>
 
-      <FeeLedgerPanel scopeLabel={`Screening fee statement · ${activeUser?.full_name ?? ""}`} />
+      <FeeLedgerPanel scopeLabel={t("ui.screen.ledgerScope", { name: activeUser?.full_name ?? "" })} />
     </div>
   );
 }

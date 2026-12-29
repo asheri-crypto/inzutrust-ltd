@@ -8,9 +8,10 @@ import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
 import { BellIcon, ConsentKeyIcon, VerifiedSealIcon } from "@/components/Icons";
 import { useAppContext } from "@/context/AppContext";
+import { localizeNotification } from "@/lib/notification-i18n";
 import { apiFetch, readSession } from "@/lib/auth";
 import { userRole } from "@/lib/data";
-import { LANGUAGES } from "@/lib/i18n";
+import { LANGUAGES, tierTranslationKey } from "@/lib/i18n";
 import { getDefaultHref, getNavForRole, type NavItem } from "@/lib/navigation";
 
 interface AppShellProps {
@@ -26,6 +27,9 @@ interface BellNotification {
   title: string;
   body: string;
   status: string;
+  title_key?: Parameters<typeof localizeNotification>[0]["title_key"];
+  body_key?: Parameters<typeof localizeNotification>[0]["body_key"];
+  vars?: Record<string, string>;
   href?: string;
   created_at: string;
 }
@@ -125,9 +129,9 @@ export function AppShell({ children }: AppShellProps) {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
-  const roleBadge = userRole(shellUser) === "tenant" ? "Tenant" : "Property Owner";
+  const roleBadge = userRole(shellUser) === "tenant" ? t("ui.shell.roleTenant") : t("ui.shell.roleOwner");
   const scoreLabel = activeScore
-    ? `${Math.round(Number(activeScore.total_score))}/100 · ${(activeScore.tier || "bronze").charAt(0).toUpperCase() + (activeScore.tier || "bronze").slice(1)}`
+    ? `${Math.round(Number(activeScore.total_score))}/100 · ${t(tierTranslationKey(activeScore.tier, userRole(shellUser) === "owner"))}`
     : roleBadge;
 
   return (
@@ -135,7 +139,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Persistent 260px desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-obsidian/80 bg-obsidian text-[#F8FAFC] lg:flex">
         <div className="border-b border-white/10 px-5 py-6">
-          <Link href="/" className="inline-block" aria-label="INZUTRUST LTD home">
+          <Link href="/" className="inline-block" aria-label={t("ui.shell.homeAria")}>
             <InzuTrustLogo tone="light" size="md" />
           </Link>
           <p className="mt-3 text-xs leading-relaxed text-slate-400">{t("brand.tagline")}</p>
@@ -178,7 +182,7 @@ export function AppShell({ children }: AppShellProps) {
             className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5 hover:text-white"
           >
             <VerifiedSealIcon size={16} />
-            Public QR Verification
+            {t("ui.shell.publicQr")}
           </Link>
         </nav>
 
@@ -210,7 +214,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-line bg-surface/95 px-4 backdrop-blur-sm lg:hidden">
-          <Link href="/" aria-label="INZUTRUST LTD home">
+          <Link href="/" aria-label={t("ui.shell.homeAria")}>
             <InzuTrustLogo tone="auto" size="sm" />
           </Link>
           <div className="flex items-center gap-1.5">
@@ -279,8 +283,8 @@ export function AppShell({ children }: AppShellProps) {
                     onClick={() => setBellOpen(false)}
                     className="mb-1.5 block rounded-lg border border-line bg-surface-muted/60 p-2.5 text-xs hover:border-emerald-trust/40"
                   >
-                    <p className="font-semibold text-ink">{a.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[0.7rem] text-ink-muted">{a.body}</p>
+                    <p className="font-semibold text-ink">{localizeNotification(a, language).title}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[0.7rem] text-ink-muted">{localizeNotification(a, language).body}</p>
                   </Link>
                 ))
               ) : (

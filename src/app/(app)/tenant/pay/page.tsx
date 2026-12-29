@@ -10,10 +10,10 @@ import { EmptyState, ErrorBanner, PageHeader } from "@/components/ProductionUI";
 import { useAppContext } from "@/context/AppContext";
 import { apiFetch } from "@/lib/auth";
 import { downloadPaymentReceiptPdf, resolveReceiptLifecycle } from "@/lib/production-pdf";
+import { localizePaymentInstructions, paymentMethodTranslationKey } from "@/lib/ui-labels";
 import {
   RENT_VERIFICATION_FEE_RWF,
   formatRwf,
-  paymentMethodLabel,
   type LeaseRow,
   type PaymentRow,
   type PropertyRow,
@@ -51,7 +51,8 @@ const inputClass = "w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5
 const labelClass = "mb-1.5 block text-xs font-semibold text-ink-muted";
 
 export default function PayRentPage() {
-  const { t, activeUser, activeScore, refresh } = useAppContext();
+  const { t, language, activeUser, activeScore, refresh } = useAppContext();
+  const locale = { kiny: "rw", eng: "en-GB", fre: "fr-FR", kisw: "sw-TZ" }[language] ?? "en-GB";
   const [payments, setPayments] = useState<EnrichedPayment[]>([]);
   const [allowedMonths, setAllowedMonths] = useState<string[]>([]);
   const [leases, setLeases] = useState<LeaseRow[]>([]);
@@ -94,9 +95,9 @@ export default function PayRentPage() {
       setLeaseId((prev) => (prev && leaseRes.leases.some((l) => l.id === prev) ? prev : leaseRes.leases.find((l) => l.status === "active")?.id ?? leaseRes.leases[0]?.id ?? ""));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load payment data.");
+      setError(e instanceof Error ? e.message : t("ui.err.loadPayments"));
     }
-  }, []);
+  }, [t]);
 
   const loadConsent = useCallback(async () => {
     try {
@@ -130,7 +131,7 @@ export default function PayRentPage() {
   const submitPayment = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedLease) {
-      setError("You need an active lease before submitting rent. Ask your landlord to invite you or create a lease.");
+      setError(t("ui.pay.noActiveLease"));
       return;
     }
     setBusy(true);
@@ -142,6 +143,7 @@ export default function PayRentPage() {
         lifecycle_status: string;
         mode: string;
         instructions: string;
+        meta?: unknown;
       }>("/api/payments/request", {
         method: "POST",
         body: JSON.stringify({ lease_id: selectedLease.id, method, phone, billing_month: month }),
@@ -149,15 +151,15 @@ export default function PayRentPage() {
       const p = res.payment;
       if (res.lifecycle_status === "verified") {
         setSuccessBox({
-          title: "PAYMENT VERIFIED — receipt ready",
-          body: res.instructions || `MTN MoMo confirmed ${p.receipt_code}. Your Trust Score has been updated.`,
+          title: t("ui.pay.verifiedTitle"),
+          body: localizePaymentInstructions(res.instructions, res.meta, language, t) || t("ui.pay.verifiedBody", { code: p.receipt_code }),
           pending: false,
           code: p.receipt_code,
         });
       } else {
         setSuccessBox({
-          title: "PAYMENT PENDING LANDLORD CONFIRMATION",
-          body: res.instructions || "Your submission slip is ready. Rent is NOT yet verified and will only count after your landlord confirms receipt of funds (or MoMo API confirms).",
+          title: t("ui.pay.pendingTitle"),
+          body: localizePaymentInstructions(res.instructions, res.meta, language, t) || t("ui.pay.pendingSlipFallback"),
           pending: true,
           code: p.receipt_code,
         });
@@ -165,7 +167,7 @@ export default function PayRentPage() {
       await loadPayments();
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment request failed.");
+      setError(e instanceof Error ? e.message : t("ui.err.paymentRequest"));
     } finally {
       setBusy(false);
     }
@@ -178,7 +180,7 @@ export default function PayRentPage() {
       await loadPayments();
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not reconcile payment.");
+      setError(e instanceof Error ? e.message : t("ui.err.reconcile"));
     } finally {
       setBusyPaymentId(null);
     }
@@ -200,13 +202,13 @@ export default function PayRentPage() {
     try {
       const res = await apiFetch<{ code: string; expiresAt: string; message: string }>("/api/consent/grants", {
         method: "POST",
-        body: JSON.stringify({ label: grantLabel.trim() || "Landlord / bank verification", ttlMinutes: Number(grantTtl), maxUses: Number(grantUses) }),
+        body: JSON.stringify({ label: grantLabel.trim() || t("ui.pay.defaultGrantLabel"), ttlMinutes: Number(grantTtl), maxUses: Number(grantUses) }),
       });
-      setNewGrant({ code: res.code, expiresAt: res.expiresAt, label: grantLabel.trim() || "Verification PIN" });
+      setNewGrant({ code: res.code, expiresAt: res.expiresAt, label: grantLabel.trim() || t("ui.pay.verificationPin") });
       setGrantLabel("");
       await loadConsent();
     } catch (e) {
-      setConsentMsg(e instanceof Error ? e.message : "Could not generate consent PIN.");
+      setConsentMsg(e instanceof Error ? e.message : t("ui.err.genPin"));
     } finally {
       setGrantBusy(false);
     }
@@ -216,9 +218,9 @@ export default function PayRentPage() {
     try {
       await apiFetch("/api/consent/revoke", { method: "POST", body: JSON.stringify({ id }) });
       await loadConsent();
-      setConsentMsg("Consent code revoked.");
+      setConsentMsg(t("ui.pay.consentRevoked"));
     } catch (e) {
-      setConsentMsg(e instanceof Error ? e.message : "Could not revoke code.");
+      setConsentMsg(e instanceof Error ? e.message : t("ui.err.revokePin"));
     }
   };
 
@@ -227,9 +229,9 @@ export default function PayRentPage() {
     try {
       await apiFetch("/api/consent/rotate", { method: "POST", body: JSON.stringify({}) });
       refresh();
-      setConsentMsg("Your master 6-digit Passport PIN was rotated. Previously shared master PIN no longer works.");
+      setConsentMsg(t("ui.pay.masterPinRotated"));
     } catch (e) {
-      setConsentMsg(e instanceof Error ? e.message : "Could not rotate PIN.");
+      setConsentMsg(e instanceof Error ? e.message : t("ui.err.rotatePin"));
     } finally {
       setGrantBusy(false);
     }
@@ -240,7 +242,7 @@ export default function PayRentPage() {
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader eyebrow={t("pay.eyebrow")} title={t("pay.title")} subtitle={t("pay.subtitle")} />
-      {error && <ErrorBanner message={error} title="Action notice" onRetry={() => void loadPayments()} />}
+      {error && <ErrorBanner message={error} title={t("ui.common.actionNotice")} onRetry={() => void loadPayments()} />}
       <GraceCountdownBanner lease={selectedLease ?? leases.find((l) => l.status === "active") ?? leases[0] ?? null} />
 
       {successBox && (
@@ -261,20 +263,20 @@ export default function PayRentPage() {
         <form onSubmit={(e) => void submitPayment(e)} className="executive-card space-y-4 p-5 sm:p-6 lg:col-span-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-trust" />
-            <h2 className="font-display text-base font-bold text-ink">Submit rent payment</h2>
+            <h2 className="font-display text-base font-bold text-ink">{t("ui.pay.submitRent")}</h2>
           </div>
 
           {!leases.length ? (
-            <EmptyState title={t("empty.leases")} body="Once your landlord creates a lease or you accept an invitation, you can pay rent here." />
+            <EmptyState title={t("empty.leases")} body={t("ui.pay.emptyLeaseBody")} />
           ) : (
             <>
               <div>
-                <label htmlFor="pay-lease" className={labelClass}>Lease / unit</label>
+                <label htmlFor="pay-lease" className={labelClass}>{t("ui.pay.leaseUnit")}</label>
                 <select id="pay-lease" value={leaseId} onChange={(e) => setLeaseId(e.target.value)} className={inputClass}>
                   {leases.map((l) => {
                     const u = units.find((x) => x.id === l.unit_id);
                     const p = properties.find((pr) => pr.id === u?.property_id);
-                    return <option key={l.id} value={l.id}>{l.lease_ref} · {p?.building_name ?? "Property"} Unit {u?.unit_number ?? "-"} ({l.status})</option>;
+                    return <option key={l.id} value={l.id}>{l.lease_ref} · {p?.building_name ?? t("ui.pay.property")} · {t("ui.doc.unit", { code: u?.unit_number ?? "-" })} ({l.status})</option>;
                   })}
                 </select>
               </div>
@@ -306,7 +308,7 @@ export default function PayRentPage() {
                   <input id="pay-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+250 7XX XXX XXX" className={inputClass} />
                 </div>
                 <div>
-                  <label htmlFor="pay-month" className={labelClass}>Billing month</label>
+                  <label htmlFor="pay-month" className={labelClass}>{t("ui.doc.billingMonth")}</label>
                   <select id="pay-month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputClass}>
                     {(allowedMonths.length ? allowedMonths : [new Date().toISOString().slice(0, 7)]).map((m) => (
                       <option key={m} value={m}>{m}</option>
@@ -316,13 +318,13 @@ export default function PayRentPage() {
               </div>
 
               <div className="rounded-xl border border-line bg-surface-muted/50 p-4 text-xs space-y-2">
-                <div className="flex justify-between"><span className="text-ink-muted">Rent + service charge</span><span className="font-mono font-semibold text-ink">{formatRwf(baseRent)}</span></div>
-                <div className="flex justify-between"><span className="text-ink-muted">Rent verification fee ({t("pay.feeNote")})</span><span className="font-mono font-semibold text-ink">{formatRwf(RENT_VERIFICATION_FEE_RWF)}</span></div>
-                <div className="flex justify-between border-t border-line pt-2 text-sm font-bold"><span>Total due</span><span className="font-mono text-emerald-trust">{formatRwf(baseRent + RENT_VERIFICATION_FEE_RWF)}</span></div>
+                <div className="flex justify-between"><span className="text-ink-muted">{t("ui.pay.rentPlusService")}</span><span className="font-mono font-semibold text-ink">{formatRwf(baseRent)}</span></div>
+                <div className="flex justify-between"><span className="text-ink-muted">{t("ui.pay.rentVerificationFee", { note: t("pay.feeNote") })}</span><span className="font-mono font-semibold text-ink">{formatRwf(RENT_VERIFICATION_FEE_RWF)}</span></div>
+                <div className="flex justify-between border-t border-line pt-2 text-sm font-bold"><span>{t("ui.pay.totalDue")}</span><span className="font-mono text-emerald-trust">{formatRwf(baseRent + RENT_VERIFICATION_FEE_RWF)}</span></div>
               </div>
 
               <p className="text-[0.7rem] leading-relaxed text-ink-muted">
-                No fake success: submissions stay <strong>PENDING</strong> until verified by MTN MoMo API (when configured) or confirmed by your landlord. You will receive a submission slip immediately and a VERIFIED receipt once confirmed.
+                {t("ui.pay.pendingExplainer")}
               </p>
 
               <button type="submit" disabled={busy || !selectedLease} className="w-full rounded-xl bg-emerald-trust px-4 py-3 text-sm font-semibold text-white hover:bg-[#0B7F75] disabled:opacity-50">
@@ -334,7 +336,7 @@ export default function PayRentPage() {
 
         <div className="space-y-4 lg:col-span-2">
           <section className="executive-card p-5">
-            <h2 className="font-display text-sm font-bold text-ink">Recent submissions & receipts</h2>
+            <h2 className="font-display text-sm font-bold text-ink">{t("ui.pay.recentSubmissions")}</h2>
             {!payments.length ? (
               <p className="mt-3 text-xs text-ink-muted">{t("empty.paymentsBody")}</p>
             ) : (
@@ -348,25 +350,25 @@ export default function PayRentPage() {
                         <span className={`rounded-full px-2 py-0.5 text-[0.6rem] font-bold uppercase ${
                           st === "verified" ? "bg-emerald-trust text-white" : st === "rejected" ? "bg-red-600 text-white" : "bg-amber-500 text-obsidian"
                         }`}>
-                          {st === "verified" ? "Verified" : st === "rejected" ? "Not confirmed" : "Pending"}
+                          {st === "verified" ? t("ui.pay.statusVerified") : st === "rejected" ? t("ui.pay.statusNotConfirmed") : t("ui.pay.statusPending")}
                         </span>
                       </div>
                       <p className="mt-1 text-ink-muted">
-                        {p.billing_month ?? "-"} · {formatRwf(Number(p.rent_amount_paid_rwf ?? 0) || baseRent)} + {formatRwf(p.platform_fee_rwf)} fee · {paymentMethodLabel(p.payment_method)}
+                        {p.billing_month ?? "-"} · {formatRwf(Number(p.rent_amount_paid_rwf ?? 0) || baseRent)} + {formatRwf(p.platform_fee_rwf)} {t("ui.pay.feeSuffix")} · {t(paymentMethodTranslationKey(p.payment_method))}
                       </p>
                       {st === "pending" && p.meta?.mode === "momo_api" && (
                         <button type="button" disabled={busyPaymentId === p.id} onClick={() => void reconcilePayment(p.id)}
                           className="mt-2 inline-flex items-center gap-1 text-[0.68rem] font-semibold text-emerald-trust">
-                          <RefreshCw className={`h-3 w-3 ${busyPaymentId === p.id ? "animate-spin" : ""}`} /> Check MoMo status
+                          <RefreshCw className={`h-3 w-3 ${busyPaymentId === p.id ? "animate-spin" : ""}`} /> {t("ui.pay.checkMomo")}
                         </button>
                       )}
                       <div className="mt-2.5 flex flex-wrap gap-2">
                         <button type="button" onClick={() => void downloadSlip(p)}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-trust px-2.5 py-1.5 text-[0.66rem] font-semibold text-white">
-                          <Download className="h-3 w-3" /> {st === "verified" ? "Receipt PDF" : "Pending slip PDF"}
+                          <Download className="h-3 w-3" /> {st === "verified" ? t("ui.pay.receiptPdf") : t("ui.pay.pendingSlipPdf")}
                         </button>
                         <Link href={`/verify/${p.receipt_code}`} className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[0.66rem] font-semibold text-ink">
-                          Verify QR online
+                          {t("ui.pay.verifyQrOnline")}
                         </Link>
                       </div>
                     </li>
@@ -374,14 +376,14 @@ export default function PayRentPage() {
                 })}
               </ul>
             )}
-            <Link href="/tenant/receipts" className="mt-4 inline-block text-xs font-semibold text-emerald-trust">View all receipts →</Link>
+            <Link href="/tenant/receipts" className="mt-4 inline-block text-xs font-semibold text-emerald-trust">{t("ui.pay.viewAllReceipts")}</Link>
           </section>
 
           {selectedProperty && (
             <section className="executive-card p-5 text-xs text-ink-muted">
-              <p className="font-semibold text-ink">Lease summary</p>
+              <p className="font-semibold text-ink">{t("ui.pay.leaseSummary")}</p>
               <p className="mt-1">{selectedProperty.building_name} · {selectedProperty.district} ({selectedProperty.sector})</p>
-              {selectedLease && <p className="mt-1 font-mono">Due day: {selectedLease.due_day_of_month} · Grace: {selectedLease.grace_period_days} days</p>}
+              {selectedLease && <p className="mt-1 font-mono">{t("ui.pay.dueGrace", { due: String(selectedLease.due_day_of_month), grace: String(selectedLease.grace_period_days) })}</p>}
             </section>
           )}
         </div>
@@ -391,21 +393,21 @@ export default function PayRentPage() {
       <section className="executive-card mt-6 p-5 sm:p-6">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-emerald-trust" />
-          <h2 className="font-display text-lg font-bold text-ink">Consent Manager — who can check your Trust Score</h2>
+          <h2 className="font-display text-lg font-bold text-ink">{t("ui.pay.consentTitle")}</h2>
         </div>
         <p className="mt-1 max-w-3xl text-xs leading-relaxed text-ink-muted">
-          Under Rwanda Law N° 058/2021, landlords and institutions cannot screen you or run bank checks without your 6-digit PIN. Generate an expiring, revocable PIN for one partner instead of sharing your master PIN.
+          {t("ui.pay.consentDesc")}
         </p>
         {consentMsg && <p className="mt-3 text-xs font-semibold text-emerald-trust">{consentMsg}</p>}
 
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface-muted/40 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Your master 6-digit Passport PIN</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{t("ui.pay.masterPin")}</p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
               <span className="font-mono text-2xl font-bold tracking-[0.3em] text-emerald-trust">{activeScore?.passport_code ?? "------"}</span>
               <button type="button" disabled={grantBusy} onClick={() => void rotateMasterCode()}
                 className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:border-emerald-trust">
-                Rotate PIN
+                {t("ui.pay.rotatePin")}
               </button>
             </div>
             {activeScore?.passport_code && (
@@ -415,32 +417,32 @@ export default function PayRentPage() {
             )}
 
             <form onSubmit={(e) => void createGrant(e)} className="mt-5 space-y-3 border-t border-line pt-4">
-              <p className="text-xs font-bold text-ink">Create an expiring consent PIN</p>
-              <input value={grantLabel} onChange={(e) => setGrantLabel(e.target.value)} placeholder="Partner name (e.g. Immeuble Kacyiru Landlord)" className={inputClass} />
+              <p className="text-xs font-bold text-ink">{t("ui.pay.createExpiringPin")}</p>
+              <input value={grantLabel} onChange={(e) => setGrantLabel(e.target.value)} placeholder={t("ui.pay.partnerNamePlaceholder")} className={inputClass} />
               <div className="grid grid-cols-2 gap-3">
                 <select value={grantTtl} onChange={(e) => setGrantTtl(e.target.value)} className={inputClass}>
-                  <option value="30">Expires in 30 minutes</option>
-                  <option value="60">Expires in 1 hour</option>
-                  <option value="360">Expires in 6 hours</option>
-                  <option value="1440">Expires in 24 hours</option>
+                  <option value="30">{t("ui.pay.expires30m")}</option>
+                  <option value="60">{t("ui.pay.expires1h")}</option>
+                  <option value="360">{t("ui.pay.expires6h")}</option>
+                  <option value="1440">{t("ui.pay.expires24h")}</option>
                 </select>
                 <select value={grantUses} onChange={(e) => setGrantUses(e.target.value)} className={inputClass}>
-                  <option value="1">1 use only</option>
-                  <option value="3">Up to 3 checks</option>
-                  <option value="5">Up to 5 checks</option>
+                  <option value="1">{t("ui.pay.useOnce")}</option>
+                  <option value="3">{t("ui.pay.upTo3Checks")}</option>
+                  <option value="5">{t("ui.pay.upTo5Checks")}</option>
                 </select>
               </div>
               <button type="submit" disabled={grantBusy}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-trust px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
-                <Plus className="h-3.5 w-3.5" /> Generate consent PIN
+                <Plus className="h-3.5 w-3.5" /> {t("ui.pay.generatePin")}
               </button>
             </form>
 
             {newGrant && (
               <div className="mt-4 rounded-xl border-2 border-emerald-trust bg-accent-soft/60 p-4">
-                <p className="text-xs font-bold text-emerald-trust">New PIN for {newGrant.label} — share now (shown once)</p>
+                <p className="text-xs font-bold text-emerald-trust">{t("ui.pay.newPinFor", { label: newGrant.label })}</p>
                 <p className="mt-2 font-mono text-3xl font-extrabold tracking-[0.35em] text-ink">{newGrant.code}</p>
-                <p className="mt-1 text-xs text-ink-muted">Expires: {new Date(newGrant.expiresAt).toLocaleString()}</p>
+                <p className="mt-1 text-xs text-ink-muted">{t("ui.pay.expiresAt", { date: new Date(newGrant.expiresAt).toLocaleString(locale) })}</p>
                 <div className="mt-3">
                   <ShareLinks kind="consent" code={newGrant.code} url={`${origin}/verify`} />
                 </div>
@@ -450,23 +452,23 @@ export default function PayRentPage() {
 
           <div className="space-y-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Active & previous consent PINs ({grants.length})</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{t("ui.pay.activePins", { count: String(grants.length) })}</p>
               {!grants.length ? (
-                <p className="mt-2 text-xs text-ink-muted">No expiring PINs issued yet.</p>
+                <p className="mt-2 text-xs text-ink-muted">{t("ui.pay.noExpiringPins")}</p>
               ) : (
                 <ul className="mt-2 space-y-2">
                   {grants.slice(0, 8).map((g) => (
                     <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-muted/40 px-3.5 py-2.5 text-xs">
                       <div>
                         <p className="font-semibold text-ink">{g.label}</p>
-                        <p className="text-ink-muted">{g.uses}/{g.max_uses} uses · expires {g.expires_at.slice(0, 16).replace("T", " ")}</p>
+                        <p className="text-ink-muted">{t("ui.pay.usesExpiry", { uses: String(g.uses), max: String(g.max_uses), date: g.expires_at.slice(0, 16).replace("T", " ") })}</p>
                       </div>
                       {g.active ? (
                         <button type="button" onClick={() => void revokeGrant(g.id)} className="rounded-lg border border-red-500/40 px-2.5 py-1 text-[0.68rem] font-semibold text-red-500">
-                          Revoke now
+                          {t("ui.pay.revokeNow")}
                         </button>
                       ) : (
-                        <span className="text-[0.68rem] font-semibold uppercase text-ink-muted">{g.revoked ? "Revoked" : "Expired"}</span>
+                        <span className="text-[0.68rem] font-semibold uppercase text-ink-muted">{g.revoked ? t("ui.pay.revoked") : t("ui.pay.expired")}</span>
                       )}
                     </li>
                   ))}
@@ -475,15 +477,15 @@ export default function PayRentPage() {
             </div>
 
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Consent access audit log</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{t("ui.pay.consentAuditLog")}</p>
               {!audit.length ? (
-                <p className="mt-2 text-xs text-ink-muted">Nobody has used a consent PIN on your profile yet.</p>
+                <p className="mt-2 text-xs text-ink-muted">{t("ui.pay.noConsentUses")}</p>
               ) : (
                 <ul className="mt-2 space-y-2">
                   {audit.slice(0, 6).map((a) => (
                     <li key={a.id} className="rounded-xl border border-line bg-surface-muted/40 px-3.5 py-2.5 text-xs">
-                      <p className="font-semibold text-ink">{a.actor_label ?? "Authorized partner"}</p>
-                      <p className="text-ink-muted">{a.scope === "bank_integrity" ? "Bank integrity check" : "Tenant screening"} · {a.reference} · {(a.accessed_at ?? a.created_at).slice(0, 16).replace("T", " ")}</p>
+                      <p className="font-semibold text-ink">{a.actor_label ?? t("ui.pay.authorizedPartner")}</p>
+                      <p className="text-ink-muted">{a.scope === "bank_integrity" ? t("ui.pay.scopeBank") : t("ui.pay.scopeScreening")} · {a.reference} · {(a.accessed_at ?? a.created_at).slice(0, 16).replace("T", " ")}</p>
                     </li>
                   ))}
                 </ul>

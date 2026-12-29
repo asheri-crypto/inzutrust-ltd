@@ -8,12 +8,13 @@ import { ConsentKeyIcon, VerifiedSealIcon } from "@/components/Icons";
 import { InzuTrustLogo } from "@/components/InzuTrustLogo";
 import { LanguagePills } from "@/components/LanguagePills";
 import { useAppContext } from "@/context/AppContext";
+import { localizeServerError } from "@/lib/server-error-i18n";
 import { getDefaultHref } from "@/lib/navigation";
 
 export function KycFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t, theme, toggleTheme, requestOtp, verifyOtp, register } = useAppContext();
+  const { t, language, theme, toggleTheme, requestOtp, verifyOtp, register } = useAppContext();
   const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
   const initialRole = searchParams.get("role") === "owner" ? "owner" : "tenant";
   const rawNext = searchParams.get("next") ?? "";
@@ -38,10 +39,10 @@ export function KycFlow() {
   const finishLogin = async (targetPhone: string, code: string) => {
     const res = await verifyOtp(targetPhone, code);
     if (res.error || !res.role) {
-      setFormError(res.error ?? "Verification failed.");
+      setFormError(localizeServerError(res.error, language) || t("ui.kyc.verifyFailed"));
       return;
     }
-    setSuccess("Phone verified. Opening your dashboard…");
+    setSuccess(t("ui.kyc.phoneVerified"));
     router.push(safeNext ?? getDefaultHref(res.role));
   };
 
@@ -60,7 +61,7 @@ export function KycFlow() {
     if (mode === "login") {
       const res = await requestOtp(phone);
       setBusy(false);
-      if (res.error) { setFormError(res.error); return; }
+      if (res.error) { setFormError(localizeServerError(res.error, language)); return; }
       const normalizedPhone = res.phone || phone;
       setOtpPhone(normalizedPhone);
       setOtp(res.devCode ?? "");
@@ -79,11 +80,11 @@ export function KycFlow() {
       consent,
     });
     setBusy(false);
-    if (res.error) { setFormError(res.error); return; }
+    if (res.error) { setFormError(localizeServerError(res.error, language)); return; }
     setOtpPhone(res.phone || phone);
     setOtp(res.devCode ?? "");
     setSandboxInfo({ sandbox: Boolean(res.sandbox), devCode: res.devCode, message: res.message ?? "" });
-    setSuccess(res.message || "Account created. Verify your phone to sign in.");
+    setSuccess(localizeServerError(res.message, language) || t("ui.kyc.accountCreated"));
     setStep("otp");
   };
 
@@ -92,7 +93,7 @@ export function KycFlow() {
     setFormError(null);
     const res = await requestOtp(otpPhone || phone);
     setBusy(false);
-    if (res.error) { setFormError(res.error); return; }
+    if (res.error) { setFormError(localizeServerError(res.error, language)); return; }
     setOtp(res.devCode ?? "");
     setSandboxInfo({ sandbox: Boolean(res.sandbox), devCode: res.devCode, message: res.message ?? "" });
   };
@@ -143,13 +144,13 @@ export function KycFlow() {
           {t("gateway.eyebrow")}
         </span>
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">
-          {step === "otp" ? "Verify your phone number" : mode === "login" ? t("auth.login") : t("auth.register")}
+          {step === "otp" ? t("ui.kyc.verifyPhone") : mode === "login" ? t("auth.login") : t("auth.register")}
         </h1>
         <p className="mt-2 text-sm text-ink-muted">
           {step === "otp"
-            ? `Enter the 6-digit SMS verification code sent to ${otpPhone}. Codes expire in 10 minutes.`
+            ? t("ui.kyc.otpHint", { phone: otpPhone })
             : mode === "login"
-              ? "Secure sign-in with a one-time 6-digit verification code (OTP) sent to your registered Rwandan phone number."
+              ? t("ui.kyc.loginHint")
               : t("auth.registerHint")}
         </p>
 
@@ -179,20 +180,20 @@ export function KycFlow() {
             <>
               {sandboxInfo?.sandbox && (
                 <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-                  <p className="font-bold uppercase tracking-wider">Sandbox OTP mode — SMS gateway not configured</p>
-                  <p className="mt-1.5">{sandboxInfo.message}</p>
+                  <p className="font-bold uppercase tracking-wider">{t("ui.kyc.sandboxTitle")}</p>
+                  <p className="mt-1.5">{localizeServerError(sandboxInfo.message, language)}</p>
                   {sandboxInfo.devCode && (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <span className="rounded-lg bg-surface px-3 py-2 font-mono text-xl font-bold tracking-[0.3em] text-ink ring-1 ring-amber-500/40">
                         {sandboxInfo.devCode}
                       </span>
-                      <span className="text-[0.7rem] text-ink-muted">Pre-filled below for your demo. Configure AT_*/TWILIO_* env keys to send real SMS.</span>
+                      <span className="text-[0.7rem] text-ink-muted">{t("ui.kyc.sandboxHint")}</span>
                     </div>
                   )}
                 </div>
               )}
               <div>
-                <label htmlFor="auth-otp" className={labelClass}>6-digit verification code</label>
+                <label htmlFor="auth-otp" className={labelClass}>{t("ui.kyc.otpLabel")}</label>
                 <input
                   id="auth-otp"
                   type="text"
@@ -213,10 +214,10 @@ export function KycFlow() {
                   onClick={() => { setStep("details"); setOtp(""); setFormError(null); setSuccess(null); }}
                   className="font-semibold text-ink-muted underline"
                 >
-                  ← Change phone number
+                  {t("ui.kyc.changePhone")}
                 </button>
                 <button type="button" disabled={busy} onClick={() => void resendCode()} className="font-semibold text-emerald-trust underline">
-                  Resend code
+                  {t("ui.kyc.resendCode")}
                 </button>
               </div>
             </>
@@ -255,7 +256,7 @@ export function KycFlow() {
                   placeholder={t("auth.phonePlaceholder")}
                   className={inputClass}
                 />
-                <p className="mt-1 text-[0.7rem] text-ink-muted">Demo owner account: +250 788 900 909 (Patrick Niyonzima). Use OTP login to access the live dashboard.</p>
+                <p className="mt-1 text-[0.7rem] text-ink-muted">{t("ui.kyc.demoOwnerNote")}</p>
               </div>
 
               {mode === "register" && (
@@ -341,9 +342,9 @@ export function KycFlow() {
             {busy
               ? t("common.loading")
               : step === "otp"
-                ? "Verify code & sign in"
+                ? t("ui.kyc.verifySignIn")
                 : mode === "login"
-                  ? "Send verification code"
+                  ? t("ui.kyc.sendCode")
                   : t("auth.registerCta")}
             <ArrowRight className="h-4 w-4" />
           </button>
@@ -355,7 +356,7 @@ export function KycFlow() {
               </button>
             ) : <span />}
             <Link href="/verify" className="font-semibold text-champagne underline">
-              Verify a receipt / Trust Code →
+              {t("ui.kyc.verifyReceiptLink")}
             </Link>
           </div>
         </form>
