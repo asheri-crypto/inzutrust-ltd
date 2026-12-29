@@ -158,7 +158,12 @@ export default function GatewayPage() {
 
         <footer className="pr-2 text-[0.72rem] leading-relaxed text-ink-muted lg:pr-48">
           <p>{t("brand.footer")}</p>
-          <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-wider">Live Supabase · Law N° 058/2021</p>
+          <p className="mt-1 font-mono text-[0.65rem] uppercase tracking-wider">
+            Live Supabase · Law N° 058/2021 ·{" "}
+            <Link href="/boss/login" className="font-semibold text-emerald-trust hover:underline">
+              {t("nav.adminPortal")} →
+            </Link>
+          </p>
         </footer>
       </section>
     </div>

@@ -77,6 +77,20 @@ export interface SignedSessionPayload {
   exp: number;
   /** Signed, downgrade-only viewing role used by quick role switching. */
   viewRole?: "tenant";
+  /** Short-lived second-factor challenge issued after the private executive passphrase succeeds. */
+  purpose?: "boss_login";
+}
+
+/** Short-lived (5 minute) HMAC challenge proving the private executive passphrase was verified. */
+export function issueBossChallengeToken(userId: string): string {
+  const exp = Date.now() + 5 * 60_000;
+  const body = Buffer.from(JSON.stringify({ userId, exp, purpose: "boss_login" })).toString("base64url");
+  return `${body}.${hmac(body)}`;
+}
+
+export function verifyBossChallengeToken(token: string): SignedSessionPayload | null {
+  const payload = verifySessionToken(token);
+  return payload?.purpose === "boss_login" ? payload : null;
 }
 
 /** Issues a tamper-proof HMAC-signed session token valid for 7 days. */

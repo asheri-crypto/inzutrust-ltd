@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { Database, Download, Globe, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/auth";
 import { formatRwf } from "@/lib/data";
+import { localizeServerError } from "@/lib/server-error-i18n";
 import type { AdminOverview } from "@/lib/server/admin-data";
 import { ErrorBanner, LoadingState } from "@/components/ProductionUI";
 
@@ -79,6 +80,14 @@ const COPY = {
     pdfIssued: "Yakozwe",
     pdfLive: "Amakuru mabyo muri Supabase",
     boardExportHint: "PDF yose ifite QR igenzurwa ku rupapuro rwa /verify/[code]",
+    privateAccessTitle: "Ububasha bwihariye bw'Umuyobozi Mukuru",
+    privateAccessBody: "Ipaji yihariye yo kwinjiraho: /boss/login · Indangamuntu: INZ-BOSS-001 · Kode y'ubwemezi ijya kuri +250 788 000 001.",
+    rotateTitle: "Hindura ijambo ry'ibanga ryihariye",
+    currentPassphrase: "Ijambo ry'ibanga rya none",
+    newPassphrase: "Ijambo ry'ibanga rishya (ibare 12 cyangwa byinshi)",
+    rotate: "Bika ijambo rishya",
+    rotating: "Bika…",
+    rotateSuccess: "Ijambo ry'ibanga rishya ryabitswe neza muri Supabase.",
   },
   eng: {
     eyebrow: "EXECUTIVE ADMIN CONSOLE · INZUTRUST LTD",
@@ -147,6 +156,14 @@ const COPY = {
     pdfIssued: "Issued",
     pdfLive: "Live Supabase record",
     boardExportHint: "Every PDF QR resolves live at /verify/[code]",
+    privateAccessTitle: "Private Managing Director Access",
+    privateAccessBody: "Your own sign-in page: /boss/login · Executive ID: INZ-BOSS-001 · Verification code goes to +250 788 000 001.",
+    rotateTitle: "Change your personal passphrase",
+    currentPassphrase: "Current passphrase",
+    newPassphrase: "New passphrase (12+ characters)",
+    rotate: "Save new passphrase",
+    rotating: "Saving…",
+    rotateSuccess: "Your new passphrase has been saved securely in Supabase.",
   },
 } as const;
 
@@ -193,6 +210,9 @@ export default function AdminPortalPage() {
   const [exporting, setExporting] = useState(false);
   const [partnerBusyId, setPartnerBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [currentPassphrase, setCurrentPassphrase] = useState("");
+  const [newPassphrase, setNewPassphrase] = useState("");
+  const [rotating, setRotating] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -378,6 +398,26 @@ export default function AdminPortalPage() {
       setError(e instanceof Error ? e.message : "Could not export board summary PDF.");
     } finally {
       setExporting(false);
+    }
+  };
+
+  const rotatePassphrase = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setRotating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/api/auth/boss-login", {
+        method: "PATCH",
+        body: JSON.stringify({ current_passphrase: currentPassphrase, new_passphrase: newPassphrase }),
+      });
+      setCurrentPassphrase("");
+      setNewPassphrase("");
+      setNotice(c.rotateSuccess);
+    } catch (e) {
+      setError(localizeServerError(e instanceof Error ? e.message : "Could not update passphrase.", adminLang));
+    } finally {
+      setRotating(false);
     }
   };
 
@@ -583,6 +623,53 @@ export default function AdminPortalPage() {
                 </table>
               </div>
             )}
+          </section>
+
+          <section className="executive-card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-xl">
+                <h2 className="font-display text-base font-bold text-ink">{c.privateAccessTitle}</h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{c.privateAccessBody}</p>
+              </div>
+              <form onSubmit={(e) => void rotatePassphrase(e)} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+                <div>
+                  <label htmlFor="boss-current-pass" className="mb-1 block text-[0.65rem] font-semibold uppercase tracking-wider text-ink-muted">
+                    {c.currentPassphrase}
+                  </label>
+                  <input
+                    id="boss-current-pass"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={currentPassphrase}
+                    onChange={(e) => setCurrentPassphrase(e.target.value)}
+                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink focus:border-[#0D9488] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="boss-new-pass" className="mb-1 block text-[0.65rem] font-semibold uppercase tracking-wider text-ink-muted">
+                    {c.newPassphrase}
+                  </label>
+                  <input
+                    id="boss-new-pass"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={12}
+                    required
+                    value={newPassphrase}
+                    onChange={(e) => setNewPassphrase(e.target.value)}
+                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink focus:border-[#0D9488] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={rotating}
+                  className="rounded-lg bg-[#0D9488] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0B7F75] disabled:opacity-50"
+                >
+                  {rotating ? c.rotating : c.rotate}
+                </button>
+              </form>
+            </div>
           </section>
         </>
       )}

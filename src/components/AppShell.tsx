@@ -83,7 +83,11 @@ export function AppShell({ children }: AppShellProps) {
     if (!activeUser) {
       const hasToken = Boolean(readSession());
       if (!hasToken) {
-        router.replace(`/kyc?mode=login&next=${encodeURIComponent(pathname)}`);
+        if (pathname.startsWith("/admin")) {
+          router.replace(`/boss/login?next=${encodeURIComponent(pathname)}`);
+        } else {
+          router.replace(`/kyc?mode=login&next=${encodeURIComponent(pathname)}`);
+        }
       }
       return;
     }

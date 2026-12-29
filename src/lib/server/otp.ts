@@ -12,7 +12,7 @@ export interface OtpDocData {
   phone: string;
 }
 
-export async function createAndSendOtp(rawPhone: string): Promise<{
+export async function createAndSendOtp(rawPhone: string, maxRecent = 5): Promise<{
   phone: string;
   delivery: "sms" | "sandbox";
   provider: string;
@@ -22,10 +22,10 @@ export async function createAndSendOtp(rawPhone: string): Promise<{
 }> {
   const phone = canonicalPhoneCompact(rawPhone);
 
-  const { docs: recent } = await listDocs<OtpDocData>("otp", { ref: phone, limit: 20 });
+  const { docs: recent } = await listDocs<OtpDocData>("otp", { ref: phone, limit: 30 });
   const tenMinAgo = Date.now() - 10 * 60_000;
   const recentCount = recent.filter((d) => new Date(d.created_at).getTime() > tenMinAgo).length;
-  if (recentCount >= 5) {
+  if (recentCount >= maxRecent) {
     throw new HttpError(429, "Too many verification code requests. Please wait a few minutes before trying again.");
   }
 
