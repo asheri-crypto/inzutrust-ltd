@@ -16,6 +16,7 @@ GRANT SELECT, INSERT ON TABLE public.passport_checks TO anon;
 GRANT SELECT ON TABLE public.financial_institutions TO anon;
 GRANT SELECT, INSERT ON TABLE public.bank_integrity_checks TO anon;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.support_tickets TO anon;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.system_feature_flags TO anon;
 
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trust_scores ENABLE ROW LEVEL SECURITY;
@@ -28,6 +29,7 @@ ALTER TABLE public.passport_checks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.financial_institutions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bank_integrity_checks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.system_feature_flags ENABLE ROW LEVEL SECURITY;
 
 -- Idempotent policy creation helpers
 DO $$
@@ -37,7 +39,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'users', 'trust_scores', 'properties', 'units', 'leases', 'payments',
     'tenant_invitations', 'passport_checks', 'financial_institutions',
-    'bank_integrity_checks', 'support_tickets'
+    'bank_integrity_checks', 'support_tickets', 'system_feature_flags'
   ] LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'inzutrust_anon_all', t);
     EXECUTE format(

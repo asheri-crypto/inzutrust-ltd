@@ -19,8 +19,9 @@ import {
   type RegisterInput,
   type Session,
 } from "@/lib/auth";
-import { userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
+import { executiveRole, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
 import { DEFAULT_LANGUAGE, translate, type Language, type TranslationKey } from "@/lib/i18n";
+import type { Role } from "@/lib/navigation";
 
 type Theme = "light" | "dark";
 type TextSize = "normal" | "large" | "extraLarge";
@@ -42,9 +43,9 @@ interface AppContextValue {
   activeUser: UserRow | null;
   activeScore: TrustScoreRow | null;
   session: Session | null;
-  role: "tenant" | "owner" | "bank";
+  role: Role;
   requestOtp: (phone: string) => Promise<{ error: string | null; sandbox?: boolean; devCode?: string; message?: string; phone?: string }>;
-  verifyOtp: (phone: string, code: string) => Promise<{ error: string | null; role?: "tenant" | "owner"; user?: UserRow | null }>;
+  verifyOtp: (phone: string, code: string) => Promise<{ error: string | null; role?: Role; user?: UserRow | null }>;
   register: (input: RegisterInput) => Promise<{ error: string | null; needsOtp?: boolean; sandbox?: boolean; devCode?: string; message?: string; phone?: string }>;
   logout: () => void;
   refresh: () => void;
@@ -145,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setIsLoadingUsers(true);
       try {
-        const res = await apiFetch<{ user: UserRow; score: TrustScoreRow | null; role: "owner" | "tenant" }>("/api/auth/me");
+        const res = await apiFetch<{ user: UserRow; score: TrustScoreRow | null; role: Role }>("/api/auth/me");
         if (cancelled) return;
         setActiveUser(res.user);
         setActiveScore(res.score);
@@ -247,7 +248,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setKycVerifiedState(verified);
   }, []);
 
-  const role = activeUser ? userRole(activeUser) : session?.role ?? "tenant";
+  const role: Role = activeUser
+    ? (executiveRole(activeUser) ?? userRole(activeUser))
+    : session?.role ?? "tenant";
   const t = useCallback(
     (key: TranslationKey, vars?: Record<string, string | number>) => translate(language, key, vars),
     [language],

@@ -1,4 +1,5 @@
-import { normalizeNationalId, normalizePhone, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
+import { executiveRole, normalizeNationalId, normalizePhone, userRole, type TrustScoreRow, type UserRow } from "@/lib/data";
+import type { Role } from "@/lib/navigation";
 
 export const SESSION_KEY = "inzutrust:session";
 
@@ -6,7 +7,7 @@ export interface Session {
   token: string;
   expiresAt: string;
   userId: string;
-  role: "tenant" | "owner";
+  role: Role;
   fullName: string;
   phone: string;
   ownerInviteCode: string | null;
@@ -61,7 +62,9 @@ export function readSession(): Session | null {
       token: parsed.token,
       expiresAt: parsed.expiresAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
       userId: parsed.userId,
-      role: parsed.role === "owner" ? "owner" : "tenant",
+      role: ["owner", "tenant", "super_admin", "developer"].includes(parsed.role)
+        ? (parsed.role as Role)
+        : "tenant",
       fullName: parsed.fullName,
       phone: parsed.phone,
       ownerInviteCode: parsed.ownerInviteCode ?? null,
@@ -86,7 +89,7 @@ export function sessionFromUser(user: UserRow, token: string, expiresAt: string)
     token,
     expiresAt,
     userId: user.id,
-    role: userRole(user),
+    role: executiveRole(user) ?? userRole(user),
     fullName: user.full_name,
     phone: user.phone,
     ownerInviteCode: user.owner_invite_code,

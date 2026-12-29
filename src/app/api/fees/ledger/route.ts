@@ -6,7 +6,7 @@ import {
   type BankIntegrityCheckRow,
   type PassportCheckRow,
 } from "@/lib/data";
-import { authenticateRequest, handleRouteError } from "@/lib/server/auth";
+import { authenticateRequest, financialRole, handleRouteError } from "@/lib/server/auth";
 import { getServerSupabase } from "@/lib/server/config";
 import { listPaymentsForUser } from "@/lib/server/payments";
 import { listDocs } from "@/lib/server/store";
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
 
     // Security: non-owners may only scope to themselves; owners only to their own lease portfolio.
     const effectiveTenantId = role === "tenant" ? user.id : tenantScope || null;
-    const payments = await listPaymentsForUser(user, role);
+    const payments = await listPaymentsForUser(user, financialRole(role));
     const db = getServerSupabase();
 
     const items: FeeLedgerItem[] = [];

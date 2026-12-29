@@ -75,12 +75,14 @@ export function hashSecret(value: string, salt: string): string {
 export interface SignedSessionPayload {
   userId: string;
   exp: number;
+  /** Signed, downgrade-only viewing role used by quick role switching. */
+  viewRole?: "tenant";
 }
 
 /** Issues a tamper-proof HMAC-signed session token valid for 7 days. */
-export function issueSessionToken(userId: string, days = 7): { token: string; expiresAt: string } {
+export function issueSessionToken(userId: string, days = 7, viewRole?: "tenant"): { token: string; expiresAt: string } {
   const exp = Date.now() + days * 86_400_000;
-  const body = Buffer.from(JSON.stringify({ userId, exp })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(viewRole === "tenant" ? { userId, exp, viewRole } : { userId, exp })).toString("base64url");
   const sig = hmac(body);
   return { token: `${body}.${sig}`, expiresAt: new Date(exp).toISOString() };
 }

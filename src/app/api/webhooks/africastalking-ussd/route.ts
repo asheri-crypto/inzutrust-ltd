@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isPaymentVerified } from "@/lib/data";
 import { normalizeScoreValue, tierForScore } from "@/lib/server/trust";
 import { getServerSupabase } from "@/lib/server/config";
+import { loadFeatureFlags } from "@/lib/server/feature-flags";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,13 @@ export const dynamic = "force-dynamic";
  * Flow: *xxx# → enter 6-digit passport/consent code → view Trust Score or verified rent count.
  */
 export async function POST(req: Request) {
+  const flagState = await loadFeatureFlags();
+  const menuEnabled = flagState.flags.find((f) => f.key === "ussd_gatouche_menu")?.is_enabled ?? true;
+  if (!menuEnabled) {
+    return new NextResponse("END USSD Gatouche menu is currently disabled.", {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
   const expectedService = process.env.AT_USSD_SERVICE_CODE ?? "";
   if (!expectedService) {
     return NextResponse.json({ error: "USSD shortcode integration is not configured (set AT_USSD_SERVICE_CODE)." }, { status: 503 });

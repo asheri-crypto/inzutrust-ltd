@@ -8,6 +8,12 @@ export const ESCROW_STATUSES: EscrowStatus[] = [
   "Refunded in Full",
 ];
 
+export const ESCROW_STATUS_TRANSLATION_KEYS: Record<EscrowStatus, "escrow.heldActive" | "escrow.pendingInspection" | "escrow.refundedFull"> = {
+  "Held Active": "escrow.heldActive",
+  "Pending Move-Out Inspection": "escrow.pendingInspection",
+  "Refunded in Full": "escrow.refundedFull",
+};
+
 export interface EscrowRecord {
   id: string;
   lease_id: string;

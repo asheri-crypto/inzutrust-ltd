@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { userRole, type UserRow } from "@/lib/data";
+import { executiveRole, userRole, type UserRow } from "@/lib/data";
 import { isValidRwandaPhone } from "@/lib/identity";
 import { clientIp, enforceRateLimit, handleRouteError, HttpError } from "@/lib/server/auth";
 import { issueSessionToken } from "@/lib/server/config";
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     const user = (await findUserByPhone(phone)) as UserRow | null;
     if (!user) throw new HttpError(404, "No account found for this phone number. Please register first.");
 
-    const role = userRole(user);
+    const role = executiveRole(user) ?? userRole(user);
     const score = await ensureTrustScore(user.id);
     const { token, expiresAt } = issueSessionToken(user.id);
 

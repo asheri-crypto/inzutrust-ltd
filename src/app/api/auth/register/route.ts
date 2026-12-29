@@ -10,6 +10,7 @@ import {
 } from "@/lib/identity";
 import { handleRouteError, HttpError } from "@/lib/server/auth";
 import { getServerSupabase, randomNumericCode } from "@/lib/server/config";
+import { loadFeatureFlags } from "@/lib/server/feature-flags";
 import { createAndSendOtp } from "@/lib/server/otp";
 import { ensureTrustScore } from "@/lib/server/trust";
 import { findUserByNationalId, findUserByPhone } from "@/lib/server/users";
@@ -41,9 +42,16 @@ export async function POST(req: Request) {
     const fullName = (body.full_name ?? "").trim();
     if (fullName.length < 3) throw new HttpError(400, "Enter your full legal name (at least 3 characters).");
     if (!isValidRwandaPhone(body.phone ?? "")) throw new HttpError(400, "Enter a valid Rwandan phone number (+250 7XX XXX XXX).");
+    const flagState = await loadFeatureFlags();
+    const enabled = (key: (typeof flagState.flags)[number]["key"]) =>
+      flagState.flags.find((f) => f.key === key)?.is_enabled ?? false;
+    const phoneOnlySignup = enabled("phone_only_signup");
+    const requireStrictNida = enabled("require_strict_nida");
     const nid = normalizeNationalId(body.national_id ?? "");
-    const nidCheck = validateNationalIdFormat(nid);
-    if (!nidCheck.valid) throw new HttpError(400, nidCheck.reason ?? "Invalid National ID.");
+    if (nid || !phoneOnlySignup) {
+      const nidCheck = validateNationalIdFormat(nid);
+      if (!nidCheck.valid) throw new HttpError(400, nidCheck.reason ?? "Invalid National ID.");
+    }
     const tin = normalizeNationalId(body.tin_number ?? "");
     const tinCheck = validateTinFormat(tin);
     if (!tinCheck.valid) throw new HttpError(400, tinCheck.reason ?? "Invalid TIN.");
@@ -56,14 +64,19 @@ export async function POST(req: Request) {
     if (existingPhone) {
       throw new HttpError(409, "An account already exists for this phone number. Please log in with an SMS verification code.");
     }
-    const existingNid = await findUserByNationalId(nid);
-    if (existingNid) {
-      throw new HttpError(409, "An account already exists for this National ID. Please log in with your registered phone number.");
+    if (nid) {
+      const existingNid = await findUserByNationalId(nid);
+      if (existingNid) {
+        throw new HttpError(409, "An account already exists for this National ID. Please log in with your registered phone number.");
+      }
     }
 
-    const nida = await verifyNidaIdentity(nid, fullName);
+    const nida = nid ? await verifyNidaIdentity(nid, fullName) : { method: "format_only" as const, verified: false, detail: "Phone-only signup" };
     if (nida.method === "nida_api" && !nida.verified) {
       throw new HttpError(400, `Identity could not be confirmed by NIDA eKYC: ${nida.detail}`);
+    }
+    if (requireStrictNida && nida.method !== "nida_api") {
+      throw new HttpError(400, "Strict NIDA eKYC verification is required before registration.");
     }
     if (tin) {
       const tinRes = await verifyTinWithRegistry(tin);
@@ -79,7 +92,7 @@ export async function POST(req: Request) {
       .insert({
         full_name: fullName,
         phone: canonicalPhoneCompact(body.phone!),
-        national_id: nid,
+        national_id: nid || null,
         email: email || null,
         tin_number: tin || null,
         kyc_status: nida.method === "nida_api" && nida.verified ? "verified" : "pending",

@@ -42,8 +42,17 @@ export function AppShell({ children }: AppShellProps) {
     isLoadingUsers, logout,
   } = useAppContext();
 
-  const effectiveRole = role === "owner" ? "owner" : "tenant";
-  const nav = getNavForRole(effectiveRole);
+  const effectiveRole = role === "owner" || role === "super_admin" || role === "developer" ? role : role === "bank" ? "owner" : "tenant";
+  const allNav = getNavForRole(effectiveRole);
+  const [bankPortalEnabled, setBankPortalEnabled] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void apiFetch<{ bank_integrity_portal?: boolean }>("/api/system/flags")
+      .then((res) => { if (active) setBankPortalEnabled(res.bank_integrity_portal !== false); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const nav = bankPortalEnabled ? allNav : allNav.filter((item) => item.href !== "/bank");
   const [bellOpen, setBellOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [alerts, setAlerts] = useState<BellNotification[]>([]);
@@ -79,10 +88,17 @@ export function AppShell({ children }: AppShellProps) {
       return;
     }
     // Role-based access control on routes (server APIs enforce the same rules).
-    if (effectiveRole === "tenant" && (pathname.startsWith("/owner") || pathname.startsWith("/lease-screening") || pathname.startsWith("/bank"))) {
+    if (effectiveRole === "tenant" && (
+      pathname.startsWith("/owner") || pathname.startsWith("/lease-screening") ||
+      pathname.startsWith("/bank") || pathname.startsWith("/admin") || pathname.startsWith("/dev")
+    )) {
       router.replace(getDefaultHref("tenant"));
-    } else if (effectiveRole === "owner" && pathname.startsWith("/tenant")) {
+    } else if (effectiveRole === "owner" && (pathname.startsWith("/tenant") || pathname.startsWith("/admin") || pathname.startsWith("/dev"))) {
       router.replace(getDefaultHref("owner"));
+    } else if (effectiveRole === "super_admin" && (pathname.startsWith("/tenant") || pathname.startsWith("/dev"))) {
+      router.replace(getDefaultHref("super_admin"));
+    } else if (effectiveRole === "developer" && (pathname.startsWith("/tenant") || pathname.startsWith("/admin"))) {
+      router.replace(getDefaultHref("developer"));
     }
   }, [activeUser, effectiveRole, isLoadingUsers, pathname, router]);
 
@@ -103,7 +119,7 @@ export function AppShell({ children }: AppShellProps) {
     if (isLoadingUsers || readSession()) {
       return (
         <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-ink">
-          <p className="text-sm font-semibold text-ink-muted">Verifying your secure session…</p>
+          <p className="text-sm font-semibold text-ink-muted">{t("ui.shell.verifyingSession")}</p>
         </div>
       );
     }
@@ -129,7 +145,11 @@ export function AppShell({ children }: AppShellProps) {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
-  const roleBadge = userRole(shellUser) === "tenant" ? t("ui.shell.roleTenant") : t("ui.shell.roleOwner");
+  const roleBadge = effectiveRole === "super_admin"
+    ? t("ui.shell.roleSuperAdmin")
+    : effectiveRole === "developer"
+      ? t("ui.shell.roleDeveloper")
+      : userRole(shellUser) === "tenant" ? t("ui.shell.roleTenant") : t("ui.shell.roleOwner");
   const scoreLabel = activeScore
     ? `${Math.round(Number(activeScore.total_score))}/100 · ${t(tierTranslationKey(activeScore.tier, userRole(shellUser) === "owner"))}`
     : roleBadge;

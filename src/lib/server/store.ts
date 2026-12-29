@@ -33,7 +33,9 @@ export type CollectionName =
   | "credential"
   | "document"
   | "invite_terms"
-  | "payment";
+  | "payment"
+  | "flag"
+  | "partner";
 
 const TABLE_MAP: Record<CollectionName, string> = {
   escrow: "escrow_records",
@@ -47,6 +49,8 @@ const TABLE_MAP: Record<CollectionName, string> = {
   document: "verification_documents",
   invite_terms: "invitation_terms",
   payment: "payment_records",
+  flag: "system_feature_flag_snapshots",
+  partner: "partner_verification_records",
 };
 
 const TAG_MAP: Record<CollectionName, string> = {
@@ -61,6 +65,8 @@ const TAG_MAP: Record<CollectionName, string> = {
   document: "doc",
   invite_terms: "invt",
   payment: "pay",
+  flag: "flag",
+  partner: "partner",
 };
 
 const unavailableTables = new Set<string>();

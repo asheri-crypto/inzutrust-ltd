@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { userRole, type UserRow } from "@/lib/data";
+import { executiveRole, userRole, type UserRow } from "@/lib/data";
+import type { Role } from "@/lib/navigation";
 import { getServerSupabase, verifySessionToken } from "@/lib/server/config";
 
 export interface AuthContext {
   user: UserRow;
-  role: "owner" | "tenant";
+  role: Role;
 }
 
 export class HttpError extends Error {
@@ -39,7 +40,8 @@ export async function authenticateRequest(req: Request): Promise<AuthContext> {
   if (!data) throw new HttpError(401, "User account not found. Please log in again.");
 
   const user = data as UserRow;
-  return { user, role: userRole(user) };
+  const role: Role = payload.viewRole === "tenant" ? "tenant" : (executiveRole(user) ?? userRole(user));
+  return { user, role };
 }
 
 const rateBuckets = new Map<string, number[]>();
@@ -101,4 +103,17 @@ export function requireOwner(auth: AuthContext): void {
 
 export function requireTenant(auth: AuthContext): void {
   if (auth.role !== "tenant") throw new HttpError(403, "This action requires a Tenant account.");
+}
+
+export function requireSuperAdmin(auth: AuthContext): void {
+  if (auth.role !== "super_admin") throw new HttpError(403, "This action requires the Executive Admin role.");
+}
+
+export function requireDeveloper(auth: AuthContext): void {
+  if (auth.role !== "developer") throw new HttpError(403, "This action requires the Lead Developer role.");
+}
+
+/** Executive roles evaluate payment portfolios in owner mode. */
+export function financialRole(role: Role): "owner" | "tenant" {
+  return role === "tenant" ? "tenant" : "owner";
 }

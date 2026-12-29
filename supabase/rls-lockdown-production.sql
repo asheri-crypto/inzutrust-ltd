@@ -48,7 +48,8 @@ DECLARE
   t text;
   tables text[] := ARRAY[
     'users', 'trust_scores', 'payments', 'properties', 'units', 'leases',
-    'tenant_invitations', 'passport_checks', 'bank_integrity_checks', 'support_tickets'
+    'tenant_invitations', 'passport_checks', 'bank_integrity_checks', 'support_tickets',
+    'system_feature_flags'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP

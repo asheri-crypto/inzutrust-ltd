@@ -115,8 +115,11 @@ export interface FinancialInstitutionRow {
   institution_name: string;
   institution_type: string | null;
   branch_name: string | null;
+  verified?: boolean;
   created_at: string;
 }
+
+export type ExecutiveRole = "super_admin" | "developer";
 
 export interface BankIntegrityCheckRow {
   id: string;
@@ -139,6 +142,9 @@ export interface SupportTicketRow {
   subject: string;
   category: string;
   description: string | null;
+  admin_reply?: string | null;
+  roadmap_stage?: string | null;
+  user_sentiment_rating?: number | null;
   created_at: string;
 }
 
@@ -273,6 +279,13 @@ export function userRole(user: Pick<UserRow, "owner_invite_code"> & Partial<Pick
   return user.owner_invite_code || user.role_default === "owner" ? "owner" : "tenant";
 }
 
+/** Executive roles live in users.role_default and are distinct from owner/tenant financial roles. */
+export function executiveRole(user: Partial<Pick<UserRow, "role_default">>): ExecutiveRole | null {
+  if (user.role_default === "super_admin") return "super_admin";
+  if (user.role_default === "developer") return "developer";
+  return null;
+}
+
 /** Live DB constraint: payments.status is one of unpaid | partial | paid_late | paid_on_time. */
 export function isPaymentVerified(payment: Pick<PaymentRow, "status"> | null | undefined): boolean {
   if (!payment) return false;
@@ -302,6 +315,21 @@ export function tierLabel(tier: string | null | undefined, isOwner = false): str
 }
 
 export const VALID_HELP_CATEGORIES = ["payment_issue", "score_dispute", "bug"] as const;
+
+/** Canonical English dispute reason codes stored in ticket subjects; UI renders localized labels. */
+export const SCORE_DISPUTE_REASONS = [
+  "Incorrect payment record",
+  "Late payment was actually on time",
+  "Unrecognized lease on my score",
+  "Other score discrepancy",
+] as const;
+
+export const SCORE_DISPUTE_REASON_KEYS = [
+  "ui.score.reasonIncorrect",
+  "ui.score.reasonLateActuallyOnTime",
+  "ui.score.reasonUnrecognizedLease",
+  "ui.score.reasonOther",
+] as const;
 export type HelpCategory = (typeof VALID_HELP_CATEGORIES)[number];
 
 export function helpCategoryForReason(reason: string): HelpCategory {

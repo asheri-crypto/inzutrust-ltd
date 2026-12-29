@@ -15,6 +15,8 @@ import {
   insertRow,
   isPaymentVerified,
   makeCode,
+  SCORE_DISPUTE_REASONS,
+  SCORE_DISPUTE_REASON_KEYS,
   randomDigits,
   type LeaseRow,
   type PaymentRow,
@@ -28,7 +30,7 @@ export default function TenantScorePage() {
   const [disputes, setDisputes] = useState<SupportTicketRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [reason, setReason] = useState("Incorrect payment record");
+  const [reason, setReason] = useState<(typeof SCORE_DISPUTE_REASONS)[number]>(SCORE_DISPUTE_REASONS[0]);
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -160,13 +162,14 @@ export default function TenantScorePage() {
             <select
               id="dispute-reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => setReason(e.target.value as (typeof SCORE_DISPUTE_REASONS)[number])}
               className="w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink focus:border-emerald-trust focus:outline-none"
             >
-              <option value="Incorrect payment record">{t("ui.score.reasonIncorrect")}</option>
-              <option value="Late payment was actually on time">{t("ui.score.reasonLateActuallyOnTime")}</option>
-              <option value="Unrecognized lease on my score">{t("ui.score.reasonUnrecognizedLease")}</option>
-              <option value="Other score discrepancy">{t("ui.score.reasonOther")}</option>
+              {SCORE_DISPUTE_REASONS.map((value, index) => (
+                <option key={value} value={value}>
+                  {t(SCORE_DISPUTE_REASON_KEYS[index])}
+                </option>
+              ))}
             </select>
           </div>
           <div>

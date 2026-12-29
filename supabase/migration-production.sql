@@ -223,6 +223,35 @@ BEGIN
   END LOOP;
 END $$;
 
--- Ensure support_tickets constraints/policies still allow Help Desk usage.
+-- Ensure support_tickets constraints/policies still allow Help Desk, Voice of the User
+-- (suggestion / product_question) and developer roadmap replies.
 ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.support_tickets TO anon, authenticated;
+ALTER TABLE public.support_tickets ADD COLUMN IF NOT EXISTS admin_reply text;
+ALTER TABLE public.support_tickets ADD COLUMN IF NOT EXISTS roadmap_stage text NOT NULL DEFAULT 'new_idea';
+ALTER TABLE public.support_tickets ADD COLUMN IF NOT EXISTS user_sentiment_rating integer;
+DO $$ BEGIN
+  ALTER TABLE public.support_tickets
+    ADD CONSTRAINT support_tickets_category_check
+    CHECK (category IN ('bug', 'payment_issue', 'score_dispute', 'suggestion', 'product_question')) NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE public.support_tickets
+    ADD CONSTRAINT support_tickets_roadmap_stage_check
+    CHECK (roadmap_stage IN ('new_idea', 'under_review', 'building_next', 'shipped')) NOT VALID;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Executive Developer Insights feature flags: live toggles with no redeploy.
+ALTER TABLE public.system_feature_flags ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.system_feature_flags TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.system_feature_flags TO service_role;
+DROP POLICY IF EXISTS inzutrust_feature_flags_all ON public.system_feature_flags;
+CREATE POLICY inzutrust_feature_flags_all ON public.system_feature_flags
+  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+INSERT INTO public.system_feature_flags (flag_key, label, description, is_enabled, updated_at)
+VALUES
+  ('phone_only_signup', 'Phone-only signup', 'Allow new tenants to start with phone OTP before full NIDA onboarding.', false, now()),
+  ('ussd_gatouche_menu', 'USSD *801*909# Gatouche menu', 'Expose the USSD Gatouche trust check menu on Africa''s Talking callback.', true, now()),
+  ('bank_integrity_portal', 'Bank Integrity Portal', 'Show the bank verification & integrity certificate portal to partner accounts.', true, now()),
+  ('require_strict_nida', 'Require strict NIDA verification', 'Reject registration until the national ID passes strict eKYC verification.', false, now())
+ON CONFLICT (flag_key) DO NOTHING;

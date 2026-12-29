@@ -6,6 +6,7 @@ import { useAppContext } from "@/context/AppContext";
 import { statusTranslationKey } from "@/lib/ui-labels";
 import {
   ESCROW_STATUSES,
+  ESCROW_STATUS_TRANSLATION_KEYS,
   getEscrowRecords,
   ownerReliabilityBadge,
   saveEscrowStatus,
@@ -15,11 +16,7 @@ import {
 import { formatRwf, type LeaseRow } from "@/lib/data";
 import { ErrorBanner } from "@/components/ProductionUI";
 
-const STATUS_KEYS: Record<EscrowStatus, "escrow.heldActive" | "escrow.pendingInspection" | "escrow.refundedFull"> = {
-  "Held Active": "escrow.heldActive",
-  "Pending Move-Out Inspection": "escrow.pendingInspection",
-  "Refunded in Full": "escrow.refundedFull",
-};
+const STATUS_KEYS = ESCROW_STATUS_TRANSLATION_KEYS;
 
 export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
   const { t, activeUser, role } = useAppContext();
@@ -46,9 +43,9 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
       deposit_rwf: lease.deposit_rwf,
       status,
       note:
-        status === "Refunded in Full"
+        status === ESCROW_STATUSES[2]
           ? t("ui.escrow.noteRefunded")
-          : status === "Pending Move-Out Inspection"
+          : status === ESCROW_STATUSES[1]
             ? effectiveRole === "tenant"
               ? t("ui.escrow.noteInspectionTenant")
               : t("ui.escrow.noteInspectionOwner")
@@ -104,7 +101,7 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
         <div className="mt-5 space-y-3">
           {leases.map((lease) => {
             const record = visibleRecords.find((r) => r.lease_id === lease.id);
-            const currentStatus = record?.status ?? "Held Active";
+            const currentStatus = record?.status ?? ESCROW_STATUSES[0];
             return (
               <div key={lease.id} className="rounded-xl border border-line bg-surface-muted/50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -136,11 +133,11 @@ export function EscrowTracker({ leases }: { leases: LeaseRow[] }) {
                     </div>
                   ) : (
                     <div>
-                      {currentStatus !== "Pending Move-Out Inspection" ? (
+                      {currentStatus !== ESCROW_STATUSES[1] ? (
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void update(lease, "Pending Move-Out Inspection")}
+                          onClick={() => void update(lease, ESCROW_STATUSES[1])}
                           className="rounded-lg border border-champagne/50 bg-gold-soft/40 px-3 py-1.5 text-[0.68rem] font-semibold text-champagne"
                         >
                           {t("ui.escrow.requestInspection")}

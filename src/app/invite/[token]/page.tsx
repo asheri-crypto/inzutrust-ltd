@@ -52,7 +52,7 @@ export default function InviteTokenPage({ params }: { params: Promise<{ token: s
     void fetch(`/api/invites/${encodeURIComponent(token)}`, { cache: "no-store" })
       .then(async (res) => {
         const body = await res.json();
-        if (!res.ok) throw new Error(body.error || "Invitation not found.");
+        if (!res.ok) throw new Error(body.error || t("ui.err.loadInvitation"));
         if (active) setData(body as InvitePublicPayload);
       })
       .catch((e) => {
