@@ -99,9 +99,9 @@ export function AppShell({ children }: AppShellProps) {
       router.replace(getDefaultHref("tenant"));
     } else if (effectiveRole === "owner" && (pathname.startsWith("/tenant") || pathname.startsWith("/admin") || pathname.startsWith("/dev"))) {
       router.replace(getDefaultHref("owner"));
-    } else if (effectiveRole === "super_admin" && (pathname.startsWith("/tenant") || pathname.startsWith("/dev"))) {
+    } else if (effectiveRole === "super_admin" && (pathname.startsWith("/tenant") || pathname.startsWith("/owner") || pathname.startsWith("/lease-screening") || pathname.startsWith("/bank"))) {
       router.replace(getDefaultHref("super_admin"));
-    } else if (effectiveRole === "developer" && (pathname.startsWith("/tenant") || pathname.startsWith("/admin"))) {
+    } else if (effectiveRole === "developer" && (pathname.startsWith("/tenant") || pathname.startsWith("/owner") || pathname.startsWith("/lease-screening") || pathname.startsWith("/bank"))) {
       router.replace(getDefaultHref("developer"));
     }
   }, [activeUser, effectiveRole, isLoadingUsers, pathname, router]);

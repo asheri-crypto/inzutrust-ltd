@@ -45,20 +45,14 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
     { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
   ],
+  // Executive roles have their own dedicated portals and never inherit landlord menus.
   super_admin: [
     { href: "/admin", labelKey: "nav.adminPortal", icon: OwnerBuildingIcon },
-    { href: "/owner", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
-    { href: "/owner/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
-    { href: "/owner/reports", labelKey: "nav.rraBank", icon: ReportIcon },
-    { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
-    { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
+    { href: "/dev", labelKey: "nav.devPortal", icon: ScreenLeaseIcon },
   ],
   developer: [
     { href: "/dev", labelKey: "nav.devPortal", icon: ScreenLeaseIcon },
-    { href: "/owner", labelKey: "nav.controlCenter", icon: OwnerBuildingIcon },
-    { href: "/owner/properties", labelKey: "nav.properties", icon: OwnerBuildingIcon },
-    { href: "/notifications", labelKey: "nav.notifications", icon: BellIcon },
-    { href: "/settings", labelKey: "nav.settings", icon: SettingsIcon },
+    { href: "/admin", labelKey: "nav.adminPortal", icon: OwnerBuildingIcon },
   ],
 };
 

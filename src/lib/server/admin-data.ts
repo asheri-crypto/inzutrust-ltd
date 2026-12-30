@@ -38,8 +38,19 @@ export interface AdminPartnerRow {
   verified_by: string | null;
 }
 
+export interface AdminSeriesPoint {
+  date: string;
+  new_users: number;
+  transactions: number;
+  earned_rwf: number;
+}
+
 export interface AdminOverview {
   generatedAt: string;
+  series: {
+    daily: AdminSeriesPoint[];
+    totals: { users: number; transactions: number; earned_rwf: number };
+  };
   users: {
     total: number;
     tenants: number;
@@ -193,6 +204,48 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
     else tierCounts.bronze += 1;
   }
 
+  // Simple 14-day live progress series: new users, recorded transactions and platform earnings.
+  const dayKeys: string[] = [];
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(todayUtc.getTime() - i * 86_400_000);
+    dayKeys.push(d.toISOString().slice(0, 10));
+  }
+  const buckets = new Map<string, AdminSeriesPoint>(
+    dayKeys.map((date) => [date, { date, new_users: 0, transactions: 0, earned_rwf: 0 }]),
+  );
+  const bucketOf = (iso: string | null | undefined) => {
+    if (!iso) return null;
+    return buckets.get(String(iso).slice(0, 10)) ?? null;
+  };
+  for (const u of users) {
+    const b = bucketOf(u.created_at);
+    if (b) b.new_users += 1;
+  }
+  for (const p of payments) {
+    const b = bucketOf(p.created_at);
+    if (b) {
+      b.transactions += 1;
+      if (isPaymentVerified(p)) b.earned_rwf += Number(p.platform_fee_rwf ?? 0) || 0;
+    }
+  }
+  for (const c of screenings) {
+    const b = bucketOf(c.created_at);
+    if (b) {
+      b.transactions += 1;
+      b.earned_rwf += Number(c.screening_fee_rwf) || 0;
+    }
+  }
+  for (const c of bankChecks) {
+    const b = bucketOf(c.created_at);
+    if (b) {
+      b.transactions += 1;
+      b.earned_rwf += Number((c as BankIntegrityCheckRow & { check_fee_rwf?: number }).check_fee_rwf) || BANK_INTEGRITY_FEE_RWF;
+    }
+  }
+  const daily = dayKeys.map((d) => buckets.get(d) as AdminSeriesPoint);
+
   const partners: AdminPartnerRow[] = institutions.map((inst) => {
     const meta = partnerByInstitution.get(inst.id);
     return {
@@ -208,6 +261,14 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
 
   return {
     generatedAt: new Date().toISOString(),
+    series: {
+      daily,
+      totals: {
+        users: tenants + residentialLandlords + commercialPlazaOwners + bankPartners,
+        transactions: payments.length + screenings.length + bankChecks.length,
+        earned_rwf: Math.round(paymentFees + tenantChecksRwf + bankChecksRwf),
+      },
+    },
     users: {
       total: tenants + residentialLandlords + commercialPlazaOwners + bankPartners,
       tenants,
