@@ -79,6 +79,16 @@ export interface SignedSessionPayload {
   viewRole?: "tenant";
   /** Short-lived second-factor challenge issued after the private executive passphrase succeeds. */
   purpose?: "boss_login";
+  /** Non-expiring executive admin session (ends only on explicit logout). */
+  persistent?: true;
+}
+
+/** Issues a non-expiring HMAC session for The-admin; it remains valid until explicit logout. */
+export function issuePersistentSessionToken(userId: string): { token: string; expiresAt: string } {
+  const exp = 4102444800000; // 2100-01-01T00:00:00Z; persistent sessions bypass expiry checks.
+  const body = Buffer.from(JSON.stringify({ userId, exp, persistent: true })).toString("base64url");
+  const sig = hmac(body);
+  return { token: `${body}.${sig}`, expiresAt: "2100-01-01T00:00:00.000Z" };
 }
 
 /** Short-lived (5 minute) HMAC challenge proving the private executive passphrase was verified. */
@@ -108,7 +118,8 @@ export function verifySessionToken(token: string): SignedSessionPayload | null {
   if (!timingSafeEqual(hmac(body), sig)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SignedSessionPayload;
-    if (!parsed.userId || typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
+    if (!parsed.userId || typeof parsed.exp !== "number") return null;
+    if (!parsed.persistent && parsed.exp < Date.now()) return null;
     return parsed;
   } catch {
     return null;

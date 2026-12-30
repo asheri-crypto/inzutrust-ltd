@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
-import { Database, Download, Globe, RefreshCw, ShieldCheck } from "lucide-react";
+import { Database, Download, Globe, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/auth";
 import { formatRwf } from "@/lib/data";
 import { localizeServerError } from "@/lib/server-error-i18n";
@@ -88,6 +88,13 @@ const COPY = {
     rotate: "Bika ijambo rishya",
     rotating: "Bika…",
     rotateSuccess: "Ijambo ry'ibanga rishya ryabitswe neza muri Supabase.",
+    adminPasswordTitle: "Hindura ijambo ry'ibanga rya The-admin",
+    adminPasswordBody: "The-admin yinjira kuri /admin/login ifite izina The-admin n'ijambo ry'ibanga. Igihe cyo kwinjira ntikigira umupaka kugeza usohotse.",
+    adminCurrentPassword: "Ijambo ry'ibanga rya none",
+    adminNewPassword: "Ijambo ry'ibanga rishya (ibare 8 cyangwa byinshi)",
+    adminPasswordSaved: "Ijambo ry'ibanga rya The-admin ryahinduwe neza.",
+    autoRefresh: "Ihongerwa buri masegonda 15",
+    liveNow: "AMAKURU MABYO · AHORA AHINDUKA",
   },
   eng: {
     eyebrow: "EXECUTIVE ADMIN CONSOLE · INZUTRUST LTD",
@@ -164,6 +171,13 @@ const COPY = {
     rotate: "Save new passphrase",
     rotating: "Saving…",
     rotateSuccess: "Your new passphrase has been saved securely in Supabase.",
+    adminPasswordTitle: "Change The-admin password",
+    adminPasswordBody: "The-admin signs in at /admin/login with username The-admin and a password. The session stays active until explicit logout.",
+    adminCurrentPassword: "Current password",
+    adminNewPassword: "New password (8+ characters)",
+    adminPasswordSaved: "The-admin password updated successfully.",
+    autoRefresh: "Auto-refreshes every 15 seconds",
+    liveNow: "LIVE DATA · AUTO-UPDATING",
   },
 } as const;
 
@@ -213,6 +227,9 @@ export default function AdminPortalPage() {
   const [currentPassphrase, setCurrentPassphrase] = useState("");
   const [newPassphrase, setNewPassphrase] = useState("");
   const [rotating, setRotating] = useState(false);
+  const [adminCurrentPassword, setAdminCurrentPassword] = useState("");
+  const [adminNewPassword, setAdminNewPassword] = useState("");
+  const [rotatingAdmin, setRotatingAdmin] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -233,23 +250,33 @@ export default function AdminPortalPage() {
     try { window.localStorage.setItem(STORAGE_LANG, next); } catch { /* ignore */ }
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<AdminOverview>("/api/admin/overview");
+      const res = await apiFetch<AdminOverview>("/api/admin/overview", { cache: "no-store" });
       setOverview(res);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load executive metrics.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => (active ? load() : undefined));
-    return () => { active = false; };
+    // Live Supabase data refreshes every 15 seconds while the admin portal is open.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(true);
+    }, 15_000);
+    const onFocus = () => void load(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [load]);
 
   const c = COPY[adminLang];
@@ -421,6 +448,26 @@ export default function AdminPortalPage() {
     }
   };
 
+  const rotateAdminPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setRotatingAdmin(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/api/auth/admin-login", {
+        method: "PATCH",
+        body: JSON.stringify({ current_password: adminCurrentPassword, new_password: adminNewPassword }),
+      });
+      setAdminCurrentPassword("");
+      setAdminNewPassword("");
+      setNotice(c.adminPasswordSaved);
+    } catch (e) {
+      setError(localizeServerError(e instanceof Error ? e.message : "Could not update admin password.", adminLang));
+    } finally {
+      setRotatingAdmin(false);
+    }
+  };
+
   if (loading && !overview) {
     return <LoadingState label={c.loading} />;
   }
@@ -464,8 +511,10 @@ export default function AdminPortalPage() {
           </div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-[0.68rem] font-mono uppercase tracking-wider text-slate-400">
-          <span className="inline-flex h-2 w-2 rounded-full bg-[#0D9488]" />
-          {c.liveData}
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#0D9488]">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0D9488] opacity-75" />
+          </span>
+          {c.liveNow} · {c.liveData} · {c.autoRefresh}
           {overview && <span className="text-[#FCD34D]">· {c.generatedAt}: {overview.generatedAt.replace("T", " ").slice(0, 19)} UTC</span>}
         </div>
       </section>
@@ -667,6 +716,56 @@ export default function AdminPortalPage() {
                   className="rounded-lg bg-[#0D9488] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0B7F75] disabled:opacity-50"
                 >
                   {rotating ? c.rotating : c.rotate}
+                </button>
+              </form>
+            </div>
+          </section>
+
+          <section className="executive-card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-xl">
+                <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink">
+                  <KeyRound className="h-4 w-4 text-[#D97706]" />
+                  {c.adminPasswordTitle}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{c.adminPasswordBody}</p>
+              </div>
+              <form onSubmit={(e) => void rotateAdminPassword(e)} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+                <div>
+                  <label htmlFor="admin-current-password" className="mb-1 block text-[0.65rem] font-semibold uppercase tracking-wider text-ink-muted">
+                    {c.adminCurrentPassword}
+                  </label>
+                  <input
+                    id="admin-current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={adminCurrentPassword}
+                    onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink focus:border-[#0D9488] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="admin-new-password" className="mb-1 block text-[0.65rem] font-semibold uppercase tracking-wider text-ink-muted">
+                    {c.adminNewPassword}
+                  </label>
+                  <input
+                    id="admin-new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    value={adminNewPassword}
+                    onChange={(e) => setAdminNewPassword(e.target.value)}
+                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink focus:border-[#0D9488] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={rotatingAdmin}
+                  className="rounded-lg bg-[#D97706] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#B45309] disabled:opacity-50"
+                >
+                  {rotatingAdmin ? c.rotating : c.rotate}
                 </button>
               </form>
             </div>

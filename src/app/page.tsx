@@ -163,6 +163,10 @@ export default function GatewayPage() {
             <Link href="/boss/login" className="font-semibold text-emerald-trust hover:underline">
               {t("nav.adminPortal")} →
             </Link>
+            {" · "}
+            <Link href="/admin/login" className="font-semibold text-champagne hover:underline">
+              The-admin →
+            </Link>
           </p>
         </footer>
       </section>
