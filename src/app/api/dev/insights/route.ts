@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticateRequest, handleRouteError, requireDeveloper } from "@/lib/server/auth";
+import { authenticateRequest, handleRouteError, requireExecutive } from "@/lib/server/auth";
 import { loadDevInsights } from "@/lib/server/dev-data";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const auth = await authenticateRequest(req);
-    requireDeveloper(auth);
+    requireExecutive(auth);
     const insights = await loadDevInsights();
     return NextResponse.json(insights);
   } catch (error) {

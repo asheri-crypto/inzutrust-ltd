@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticateRequest, handleRouteError, HttpError, requireDeveloper } from "@/lib/server/auth";
+import { authenticateRequest, handleRouteError, HttpError, requireExecutive } from "@/lib/server/auth";
 import { loadFeatureFlags, setFeatureFlag, type FeatureFlagKey } from "@/lib/server/feature-flags";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const auth = await authenticateRequest(req);
-    requireDeveloper(auth);
+    requireExecutive(auth);
     const state = await loadFeatureFlags();
     return NextResponse.json(state);
   } catch (error) {
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const auth = await authenticateRequest(req);
-    requireDeveloper(auth);
+    requireExecutive(auth);
     const body = (await req.json()) as { flag_key?: string; is_enabled?: boolean };
     if (!body.flag_key || typeof body.is_enabled !== "boolean") {
       throw new HttpError(400, "flag_key and is_enabled are required.");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -336,6 +337,12 @@ export default function AdminPortalPage() {
                 <Download className="h-3.5 w-3.5" />
                 {exporting ? c.exporting : c.exportPdf}
               </button>
+              <Link
+                href="/dev"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/5 px-3 py-2 text-xs font-semibold text-white hover:bg-white hover:text-[#0F172A]"
+              >
+                Developer Console →
+              </Link>
               <button
                 type="button"
                 onClick={() => { logout(); router.push("/"); }}

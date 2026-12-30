@@ -113,6 +113,13 @@ export function requireDeveloper(auth: AuthContext): void {
   if (auth.role !== "developer") throw new HttpError(403, "This action requires the Lead Developer role.");
 }
 
+/** Developer console is available to the Lead Developer and executive administration. */
+export function requireExecutive(auth: AuthContext): void {
+  if (auth.role !== "developer" && auth.role !== "super_admin") {
+    throw new HttpError(403, "This action requires a Lead Developer or Executive Admin account.");
+  }
+}
+
 /** Executive roles evaluate payment portfolios in owner mode. */
 export function financialRole(role: Role): "owner" | "tenant" {
   return role === "tenant" ? "tenant" : "owner";

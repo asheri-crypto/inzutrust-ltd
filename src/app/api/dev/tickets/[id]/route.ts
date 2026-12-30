@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticateRequest, handleRouteError, HttpError, requireDeveloper } from "@/lib/server/auth";
+import { authenticateRequest, handleRouteError, HttpError, requireExecutive } from "@/lib/server/auth";
 import { getServerSupabase } from "@/lib/server/config";
 import { ROADMAP_STAGES, type RoadmapStage } from "@/lib/server/dev-data";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const auth = await authenticateRequest(req);
-    requireDeveloper(auth);
+    requireExecutive(auth);
     const { id } = await context.params;
     if (!id) throw new HttpError(400, "Ticket ID is required.");
     const body = (await req.json()) as { roadmap_stage?: string; admin_reply?: string };
